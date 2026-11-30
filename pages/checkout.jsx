@@ -1,3 +1,4 @@
+import { setCheckoutStep } from '../lib/checkoutStage';
 import StripeCheckoutButton from '../components/StripeCheckoutButton';
 import { CHECKOUT_WINNER } from '../lib/checkoutExperimentConfig';
 import CheckoutDiscount from '../components/CheckoutDiscount';
@@ -311,6 +312,10 @@ export default function CheckoutPage() {
   const [shipping, setShipping] = React.useState(savedProgress?.shipping ?? EMPTY_ADDRESS);
   const [step, setStep] = React.useState(savedProgress?.step === 2 && addressComplete(savedProgress?.shipping) && savedProgress?.email ? 2 : 1);
   const paymentVisible = singlePage || step === 2;
+  React.useEffect(() => {
+    setCheckoutStep(singlePage ? null : step);
+    return () => setCheckoutStep(null);
+  }, [singlePage, step]);
   const [card, setCard] = React.useState({ number: '', expiry: '', cvc: '' });
 
   // Square card (Step 2) and Step 2's Apple Pay / Google Pay, which reuse

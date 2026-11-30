@@ -7,12 +7,12 @@
 // on every request automatically — no third-party geolocation API needed.
 
 import { isExcludedTraffic } from '../../../lib/ipFilter';
+import { PRESENCE_TTL_SECONDS } from '../../../lib/presence';
 import { updateJourney } from '../../../lib/analyticsStore';
 
 const KV_URL = process.env.KV_REST_API_URL;
 const KV_TOKEN = process.env.KV_REST_API_TOKEN;
-const TTL_SECONDS = 25;
-const ALLOWED_STAGES = ['browsing', 'cart_open', 'checkout', 'purchased'];
+const ALLOWED_STAGES = ['browsing', 'cart_open', 'checkout', 'checkout_shipping', 'checkout_payment', 'purchased'];
 
 function clip(value, maxLength) {
   if (typeof value !== 'string') return null;
@@ -26,7 +26,7 @@ export default async function handler(req, res) {
     return res.status(405).end();
   }
 
-  const { sessionId, stage, touch, visitorId } = req.body || {};
+  const { sessionId, stage, touch, visitorId, presence } = req.body || {};
   // Live count and journey are per person (device visitor id), so two open
   // tabs are one visitor; the tab session id is the fallback.
   const personId = typeof visitorId === 'string' && /^[\w.-]{4,80}$/.test(visitorId) ? visitorId : sessionId;
@@ -48,11 +48,17 @@ export default async function handler(req, res) {
         stage,
         city: city ? decodeURIComponent(city) : null,
         country,
+        path: clip(presence?.path, 200),
+        source: clip(presence?.source, 80),
+        campaign: clip(presence?.campaign, 80),
+        scrollPct: Number.isFinite(presence?.scrollPct) ? Math.max(0, Math.min(100, Math.round(presence.scrollPct))) : null,
+        activeField: clip(presence?.activeField, 60),
+        ts: Date.now(),
       });
-      await fetch(`${KV_URL}/set/visitor:${encodeURIComponent(personId)}?EX=${TTL_SECONDS}`, {
+      await fetch(KV_URL, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${KV_TOKEN}` },
-        body: value,
+        headers: { Authorization: `Bearer ${KV_TOKEN}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(['SET', `visitor:${personId}`, value, 'EX', PRESENCE_TTL_SECONDS]),
       });
       // The browser only includes `touch` when the page, scroll depth or
       // last-typed field changed, so this extra write is rare.

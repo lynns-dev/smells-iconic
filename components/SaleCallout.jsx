@@ -6,7 +6,12 @@ import { activePromo } from '../lib/promos';
 // since storefront pages are statically built.
 export function useActivePromo() {
   const [promo, setPromo] = useState(null);
-  useEffect(() => { setPromo(activePromo() || { code: 'ICONIC15', type: 'percent', value: 15, banner: '15% OFF — USE CODE ICONIC15' }); }, []);
+  useEffect(() => {
+    const refreshPromo = () => { setPromo(activePromo() || { code: 'ICONIC15', type: 'percent', value: 15, banner: '15% OFF — USE CODE ICONIC15' }); };
+    refreshPromo();
+    const timer = setInterval(refreshPromo, 60_000);
+    return () => clearInterval(timer);
+  }, []);
   return promo;
 }
 

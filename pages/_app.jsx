@@ -4,9 +4,12 @@ import { useRouter } from 'next/router';
 import { CartProvider, useCart } from '../lib/useCart';
 import { loadPixel, fbTrack } from '../lib/fbPixel';
 import { loadClarity } from '../lib/clarity';
-import { captureAttribution, fbcToSync, markFbcSynced } from '../lib/attribution';
+import { captureAttribution, fbcToSync, markFbcSynced, getStoredAttribution, describeTrafficSource } from '../lib/attribution';
 import { getSessionId, getVisitorId } from '../lib/session';
 import { firstTimeThisSession } from '../lib/funnelTracking';
+
+import { getCheckoutStage } from '../lib/checkoutStage';
+import { IDLE_LIMIT_MS } from '../lib/presence';
 
 const HEARTBEAT_MS = 10000;
 const PIXEL_ID = String(process.env.NEXT_PUBLIC_META_PIXEL_ID || '').replace(/^[\s'"]+|[\s'"]+$/g, '');
@@ -17,6 +20,7 @@ const CLARITY_PROJECT_ID = process.env.NEXT_PUBLIC_CLARITY_PROJECT_ID;
 function Tracking() {
   const router = useRouter();
   const cart = useCart();
+  const lastActivityRef = React.useRef(Date.now());
   const sessionIdRef = React.useRef(null);
   const journeyRef = React.useRef({ path: null, scrollPct: 0, field: null, sentSig: null });
   // Birthday inputs stay out of page-view, field-focus and recording setup.
@@ -75,7 +79,7 @@ function Tracking() {
   React.useEffect(() => {
     const currentStage = () => {
       if (router.pathname === '/success') return 'purchased';
-      if (router.pathname === '/checkout') return 'checkout';
+      if (router.pathname === '/checkout') return getCheckoutStage() || 'checkout';
       if (cart.open) return 'cart_open';
       return 'browsing';
     };
@@ -87,7 +91,7 @@ function Tracking() {
       const t = journeyRef.current;
       // The first ping on a new page can run before the scroll tracker below
       // has noted the page, so read the path directly.
-      if (t.path !== window.location.pathname) { t.path = window.location.pathname; t.scrollPct = 0; }
+      if (t.path !== window.location.pathname) { t.path = window.location.pathname; t.scrollPct = 0; t.field = null; }
       const sig = `${t.path}|${t.scrollPct}|${t.field}`;
       if (sig === t.sentSig) return undefined;
       t.sentSig = sig;
@@ -96,32 +100,46 @@ function Tracking() {
 
     const sendHeartbeat = () => {
       // An open admin tab isn't a live shopper.
-      if (!sessionIdRef.current || router.pathname.startsWith('/admin')) return;
+      if (!sessionIdRef.current || isAdmin || document.visibilityState !== 'visible') return;
+      if (Date.now() - lastActivityRef.current > IDLE_LIMIT_MS) return;
+      const changedTouch = touch();
+      const { source, campaign } = describeTrafficSource(getStoredAttribution(), document.referrer);
+      const { path, scrollPct, field } = journeyRef.current;
       fetch('/api/track/heartbeat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: sessionIdRef.current, visitorId: getVisitorId(), stage: currentStage(), touch: touch() }),
+        body: JSON.stringify({ sessionId: sessionIdRef.current, visitorId: getVisitorId(), stage: currentStage(), touch: changedTouch, presence: { path, scrollPct, activeField: field, source, campaign } }),
         keepalive: true,
       }).catch(() => {});
     };
 
     sendHeartbeat();
     const interval = setInterval(sendHeartbeat, HEARTBEAT_MS);
-    // Leaving or switching away: send what they last did straight away.
-    const onHide = () => { if (document.visibilityState === 'hidden') sendHeartbeat(); };
-    document.addEventListener('visibilitychange', onHide);
+    const markActive = () => { lastActivityRef.current = Date.now(); };
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') return;
+      markActive();
+      sendHeartbeat();
+    };
+    const activityEvents = ['pointerdown', 'keydown', 'scroll', 'input'];
+    activityEvents.forEach((event) => window.addEventListener(event, markActive, { passive: true }));
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       clearInterval(interval);
-      document.removeEventListener('visibilitychange', onHide);
+      activityEvents.forEach((event) => window.removeEventListener(event, markActive));
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [router.pathname, cart.open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [router.pathname, cart.open, isAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Deepest scroll on the current page, and the last field typed into.
   React.useEffect(() => {
     if (isAdmin) return undefined;
     const t = journeyRef.current;
-    t.path = window.location.pathname;
-    t.scrollPct = 0;
+    if (t.path !== window.location.pathname) {
+      t.path = window.location.pathname;
+      t.scrollPct = 0;
+      t.field = null;
+    }
     const onScroll = () => {
       const doc = document.documentElement;
       const max = Math.max(1, doc.scrollHeight - window.innerHeight);

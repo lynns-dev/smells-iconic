@@ -51,8 +51,16 @@ const STAGE_LABELS = {
   browsing: 'Browsing',
   cart_open: 'Cart open',
   checkout: 'At checkout',
+  checkout_shipping: 'Checkout — Shipping',
+  checkout_payment: 'Checkout — Payment',
   purchased: 'Just purchased',
 };
+const STAGE_ORDER = Object.keys(STAGE_LABELS);
+function pageLabel(path) {
+  if (!path) return 'Unknown page';
+  if (path === '/') return 'Home';
+  return path;
+}
 const EMPTY_ACTIVITY = { counts: { addtocart: 0, checkout_start: 0, purchase: 0, revenue: 0 }, buckets: [], recent: [] };
 const ACTIVITY_LABELS = {
   addtocart: 'Added to cart',
@@ -108,7 +116,7 @@ export default function AdminDashboard() {
   const router = useRouter();
   const [dashboard, setDashboard] = React.useState(null);
   const [dashRange, setDashRange] = React.useState('today');
-  const [live, setLive] = React.useState({ count: 0, byStage: {}, byCountry: {}, activity: EMPTY_ACTIVITY });
+  const [live, setLive] = React.useState({ count: 0, byStage: {}, byCountry: {}, visitors: [], activity: EMPTY_ACTIVITY });
   const [reviews, setReviews] = React.useState([]);
   const [reviewsLoading, setReviewsLoading] = React.useState(true);
   const [importForm, setImportForm] = React.useState({ productId: PRODUCTS[0]?.id || '', rating: 5, text: '', author: '' });
@@ -254,7 +262,7 @@ export default function AdminDashboard() {
     // the error body (which used to blank the whole admin page).
     const poll = () => fetch('/api/admin/live')
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => { if (data && data.byCountry && data.byStage) setLive(data); })
+      .then((data) => { if (data && typeof data.count === 'number') setLive({ ...data, visitors: data.visitors || [] }); })
       .catch(() => {});
     poll();
     const interval = setInterval(poll, LIVE_POLL_MS);
@@ -486,34 +494,48 @@ export default function AdminDashboard() {
         <div className="stat-grid" style={statGrid}>
           <StatCard label={`Revenue ${rangePhrase(dashRange)}`} value={dashboard ? `$${dashboard.revenue.toFixed(2)}` : '—'} />
           <StatCard label={`Orders ${rangePhrase(dashRange)}`} value={dashboard ? dashboard.orderCount : '—'} />
-          <StatCard label="Live visitors" value={live.count} highlight />
         </div>
 
-        {/* LIVE FUNNEL */}
-        <Section title="Live visitors by stage">
-          {live.count === 0 ? (
-            <p style={{ color: T.soft, fontSize: 14 }}>No one on the site right now.</p>
-          ) : (
-            <>
-              <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginBottom: 24 }}>
+        {/* LIVE VIEW — Shopify-style unified live module: big visitor count,
+            funnel-stage breakdown as one segmented bar, locations,
+            all in one card instead of split across several boxed sections. */}
+        <div style={card}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 20, marginBottom: 28 }}>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                <span className={live.count > 0 ? 'live-dot' : 'live-dot live-dot-idle'} />
+                <span style={{ ...S.label, margin: 0 }}>Live view</span>
+              </div>
+              <div style={{ fontWeight: 700, fontSize: 56, letterSpacing: '-0.03em', lineHeight: 1 }}>{live.count}</div>
+              <div style={{ fontSize: 13, color: T.soft, marginTop: 8 }}>
+                {live.count === 0 ? 'No one on the site right now' : `visitor${live.count === 1 ? '' : 's'} on your site right now`}
+              </div>
+            </div>
+            {live.count > 0 && (
+              <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap' }}>
                 {Object.entries(STAGE_LABELS).map(([key, label]) => (
-                  <div key={key} style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: 32, fontWeight: 600, letterSpacing: '-0.02em' }}>{live.byStage[key] || 0}</div>
-                    <div style={{ fontSize: 13, fontWeight: 500, color: T.soft }}>{label}</div>
+                  <div key={key} style={{ textAlign: 'right' }}>
+                    <div style={{ fontSize: 26, fontWeight: 600, letterSpacing: '-0.02em' }}>{live.byStage[key] || 0}</div>
+                    <div style={{ fontSize: 12, fontWeight: 500, color: T.soft }}>{label}</div>
                   </div>
                 ))}
               </div>
-            </>
-          )}
-        </Section>
+            )}
+          </div>
 
-        {/* LIVE LOCATIONS */}
-        <Section title="Live visitors by location">
           {live.count === 0 ? (
-            <p style={{ color: T.soft, fontSize: 14 }}>No one on the site right now.</p>
+            <p style={{ color: T.soft, fontSize: 14 }}>Visitor locations and funnel stage will show up here as soon as someone's browsing.</p>
           ) : (
             <>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={stageBarTrack}>
+                {Object.entries(STAGE_LABELS).map(([key], i) => {
+                  const val = live.byStage[key] || 0;
+                  const pct = (val / live.count) * 100;
+                  return pct > 0 ? <div key={key} style={{ ...stageBarSeg, width: `${pct}%`, background: STAGE_BAR_COLORS[i] }} /> : null;
+                })}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 28 }}>
               {Object.entries(live.byCountry)
                 .sort((a, b) => b[1].count - a[1].count)
                 .map(([code, data]) => (
@@ -534,9 +556,54 @@ export default function AdminDashboard() {
                   </div>
                 ))}
               </div>
+
+              <p style={{ ...S.label, margin: '28px 0 12px' }}>Who's here right now</p>
+              <div>
+                <div className="visitor-head-row" style={visitorHeadRow}>
+                  <span className="visitor-col-stage">Stage</span>
+                  <span className="visitor-col-source">Source</span>
+                  <span className="visitor-col-page">Page</span>
+                  <span className="visitor-col-field">Typing in</span>
+                  <span className="visitor-col-scroll">Scrolled</span>
+                  <span className="visitor-col-location">Location</span>
+                </div>
+                {live.visitors
+                  .slice()
+                  .sort((a, b) => STAGE_ORDER.indexOf(b.stage) - STAGE_ORDER.indexOf(a.stage) || (b.scrollPct || 0) - (a.scrollPct || 0))
+                  .map((v) => {
+                    const stageIndex = Math.max(0, STAGE_ORDER.indexOf(v.stage));
+                    return (
+                      <div key={v.sessionId} className="visitor-row" style={liveVisitorRow}>
+                        <span className="visitor-col-stage" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{ width: 8, height: 8, borderRadius: '50%', background: STAGE_BAR_COLORS[stageIndex], flexShrink: 0 }} />
+                          {STAGE_LABELS[v.stage] || v.stage}
+                        </span>
+                        <span className="visitor-col-source" style={{ color: T.soft }} title={v.campaign || undefined}>
+                          {v.source || 'Direct'}{v.campaign && ` · ${v.campaign}`}
+                        </span>
+                        <span className="visitor-col-page" style={{ fontFamily: 'monospace', fontSize: 12 }} title={v.path || undefined}>
+                          {pageLabel(v.path)}
+                        </span>
+                        <span className="visitor-col-field" style={{ color: v.activeField ? T.ink : T.soft, fontStyle: v.activeField ? 'normal' : 'italic' }}>
+                          {v.activeField || '—'}
+                        </span>
+                        <span className="visitor-col-scroll" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <div style={{ flex: 1, height: 6, background: T.paper, maxWidth: 60, borderRadius: 999 }}>
+                            <div style={{ height: '100%', width: `${v.scrollPct ?? 0}%`, background: T.accent, borderRadius: 999 }} />
+                          </div>
+                          <span style={{ color: T.soft, fontSize: 12, flexShrink: 0 }}>{v.scrollPct != null ? `${v.scrollPct}%` : '—'}</span>
+                        </span>
+                        <span className="visitor-col-location" style={{ color: T.soft }}>
+                          {countryFlag(v.country)} {v.city ? `${v.city}, ${v.country}` : countryName(v.country)}
+                        </span>
+                      </div>
+                    );
+                  })}
+              </div>
             </>
           )}
-        </Section>
+
+        </div>
 
         {/* LIVE ACTIVITY */}
         <Section title="Live activity (last 5 minutes)">
@@ -796,6 +863,41 @@ export default function AdminDashboard() {
       </div>
 
       <style jsx>{`
+        .visitor-head-row, .visitor-row { display: flex; }
+        .visitor-col-stage { flex: 0 0 110px; }
+        .visitor-col-source { flex: 0 0 150px; }
+        .visitor-col-page { flex: 1; }
+        .visitor-col-field { flex: 0 0 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .visitor-col-scroll { flex: 0 0 130px; }
+        .visitor-col-location { flex: 0 0 120px; }
+        .visitor-col-when { flex: 0 0 90px; text-align: right; }
+        @media (max-width: 900px) {
+          .visitor-head-row { display: none; }
+          .visitor-row { flex-wrap: wrap; row-gap: 6px; }
+          .visitor-col-stage { flex: 1 1 50%; order: 1; }
+          .visitor-col-location { flex: 1 1 50%; order: 2; text-align: right; }
+          .visitor-col-source { flex: 1 1 100%; order: 3; }
+          .visitor-col-page { flex: 1 1 60%; order: 4; }
+          .visitor-col-field { flex: 1 1 100%; order: 5; text-align: right; white-space: normal; }
+          .visitor-col-scroll { flex: 1 1 40%; order: 6; justify-content: flex-end; }
+          .visitor-col-when { flex: 1 1 40%; order: 6; }
+        }
+        .live-dot {
+          width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+          background: #22c55e;
+          box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.5);
+          animation: live-pulse 2s infinite;
+        }
+        .live-dot-idle {
+          background: ${T.line};
+          box-shadow: none;
+          animation: none;
+        }
+        @keyframes live-pulse {
+          0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.5); }
+          70% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+          100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+        }
         .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
         .funnel-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
         @media (max-width: 640px) {
@@ -1629,4 +1731,27 @@ const formInput = {
 };
 const formLabel = {
   display: 'block', fontSize: 12, fontWeight: 500, color: T.soft, marginBottom: 6,
+};
+
+const stageBarTrack = { display: 'flex', height: 10, width: '100%', background: T.paper, overflow: 'hidden', borderRadius: 999 };
+const stageBarSeg = { height: '100%', transition: 'width .3s ease' };
+// Lightest (browsing) to darkest (just purchased), same "further down the
+// funnel = more solid" convention as the live-activity sparkline below.
+// One entry per STAGE_LABELS key, in order.
+const STAGE_BAR_COLORS = [
+  'rgba(20,20,20,0.2)', 'rgba(20,20,20,0.4)',
+  'rgba(20,20,20,0.65)', 'rgba(20,20,20,0.85)',
+  'rgba(20,20,20,0.95)', T.accent,
+];
+// display is intentionally left out of these two and set in CSS instead
+// (.visitor-head-row/.visitor-row below) — an inline `display` would always
+// beat the mobile media query's `display: none` / `flex-wrap`, regardless
+// of specificity.
+const visitorHeadRow = {
+  gap: 12, padding: '0 0 8px', borderBottom: `1px solid ${T.line}`,
+  fontSize: 12, fontWeight: 500, color: T.soft,
+};
+const liveVisitorRow = {
+  gap: 12, padding: '10px 0', borderBottom: `1px solid ${T.line}`,
+  fontSize: 13, alignItems: 'center',
 };

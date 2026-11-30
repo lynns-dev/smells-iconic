@@ -70,7 +70,12 @@ export default function HomePage() {
   // sale, so a smaller code never sits next to it. Checked after mount since
   // this page is statically built.
   const [promo, setPromo] = React.useState(null);
-  React.useEffect(() => { setPromo(activePromo()); setBannerIndex(0); }, []);
+  React.useEffect(() => {
+    const refreshPromo = () => { setPromo(activePromo()); };
+    refreshPromo();
+    const timer = setInterval(refreshPromo, 60_000);
+    return () => clearInterval(timer);
+  }, []);
   const bannerMessages = promo ? [promo.banner] : DEFAULT_MESSAGES;
 
   React.useEffect(() => {
@@ -213,9 +218,9 @@ export default function HomePage() {
       <section style={{ ...band, textAlign: 'center', borderTop: `1px solid ${T.line}` }}>
         <p style={S.label}>The list</p>
         <h2 style={{ ...S.h2, marginTop: 12 }}>Get access <span style={S.it}>before it drops.</span></h2>
-        <p style={{ color: T.soft, fontSize: 15, margin: '16px auto 28px', maxWidth: '40ch' }}>Get first access to new drops before they sell out, plus 15% off your first mist.</p>
+        <p style={{ color: T.soft, fontSize: 15, margin: '16px auto 28px', maxWidth: '40ch' }}>Get first access to new drops before they sell out, plus {promo?.value || 15}% off your first mist.</p>
         {newsDone ? (
-          <p style={{ fontSize: 15, color: T.ink }}>You're on the list — use code <strong>{promo?.code || 'ICONIC15'}</strong> for 15% off.</p>
+          <p style={{ fontSize: 15, color: T.ink }}>You're on the list — use code <strong>{promo?.code || 'ICONIC15'}</strong> for {promo?.value || 15}% off.</p>
         ) : (
           <form style={newsForm} onSubmit={handleNewsletter}>
             <input type="email" required placeholder="Email address" aria-label="email" style={newsInput} value={newsEmail} onChange={(e) => setNewsEmail(e.target.value)} />

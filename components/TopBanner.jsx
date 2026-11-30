@@ -30,7 +30,12 @@ export default function TopBanner({ forcePromo = false } = {}) {
   // The homepage puts the sale in its own announcement bar instead.
   const { pathname } = useRouter();
   const [promo, setPromo] = useState(null);
-  useEffect(() => { setPromo(activePromo() || { code: 'ICONIC15', type: 'percent', value: 15, banner: '15% OFF — USE CODE ICONIC15' }); }, []);
+  useEffect(() => {
+    const refreshPromo = () => { setPromo(activePromo() || { code: 'ICONIC15', type: 'percent', value: 15, banner: '15% OFF — USE CODE ICONIC15' }); };
+    refreshPromo();
+    const timer = setInterval(refreshPromo, 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   return (
     <>
