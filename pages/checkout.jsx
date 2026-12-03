@@ -163,7 +163,7 @@ function OrderItemList({ cart, setQty }) {
 function OrderSummaryPanel({
   cart, setQty, subtotal, discountTotal, codeDiscountAmount, appliedDiscount, shippingCost, addressEntered,
   grandTotal, discountCode, setDiscountCode, discountMessage, setDiscountMessage,
-  clearDiscount, handleApplyDiscount,
+  clearDiscount, handleApplyDiscount, canApplyDiscount,
 }) {
   return (
     <div style={reviewCard}>
@@ -172,7 +172,7 @@ function OrderSummaryPanel({
       <CheckoutDiscount
         discountCode={discountCode} setDiscountCode={setDiscountCode} discountMessage={discountMessage}
         setDiscountMessage={setDiscountMessage} appliedDiscount={appliedDiscount} clearDiscount={clearDiscount}
-        handleApplyDiscount={handleApplyDiscount}
+        handleApplyDiscount={handleApplyDiscount} canApplyDiscount={canApplyDiscount}
       />
 
       <div style={{ marginTop: 16, paddingTop: 16, borderTop: `1px solid ${T.line}` }}>
@@ -267,7 +267,7 @@ function ReviewsCarousel({ reviews }) {
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { cart, total, hydrated, clear, setQty, appliedDiscount, applyDiscount, clearDiscount: clearCartDiscount, codeDiscountAmount, discountedTotal } = useCart();
+  const { cart, total, hydrated, clear, setQty, appliedDiscount, applyDiscount, clearDiscount: clearCartDiscount, canApplyDiscount, codeDiscountAmount, discountedTotal } = useCart();
 
   const [checkoutVariant, setCheckoutVariant] = React.useState(CHECKOUT_WINNER || null);
   const singlePage = checkoutVariant === 'single_page';
@@ -752,7 +752,7 @@ export default function CheckoutPage() {
   if (!hydrated || cart.length === 0) return null;
 
   const totalsProps = { subtotal, discountTotal, codeDiscountAmount, appliedDiscount, shippingCost, addressEntered, grandTotal };
-  const discountProps = { discountCode, setDiscountCode, discountMessage, setDiscountMessage, appliedDiscount, clearDiscount, handleApplyDiscount };
+  const discountProps = { discountCode, setDiscountCode, discountMessage, setDiscountMessage, appliedDiscount, clearDiscount, handleApplyDiscount, canApplyDiscount };
   const otherWaysReady = appleAvailable || googleAvailable;
 
   return (

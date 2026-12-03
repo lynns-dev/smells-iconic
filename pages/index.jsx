@@ -15,7 +15,7 @@ import { T, S } from '../lib/theme';
 import { exposeExperiment } from '../lib/experiments';
 import { activePromo } from '../lib/promos';
 
-const DEFAULT_MESSAGES = ['15% off with code ICONIC15'];
+const DEFAULT_MESSAGES = ['$28 body sprays · no discounts apply'];
 
 export default function HomePage() {
   const c = useCart();
@@ -218,9 +218,9 @@ export default function HomePage() {
       <section style={{ ...band, textAlign: 'center', borderTop: `1px solid ${T.line}` }}>
         <p style={S.label}>The list</p>
         <h2 style={{ ...S.h2, marginTop: 12 }}>Get access <span style={S.it}>before it drops.</span></h2>
-        <p style={{ color: T.soft, fontSize: 15, margin: '16px auto 28px', maxWidth: '40ch' }}>Get first access to new drops before they sell out, plus {promo?.value || 15}% off your first mist.</p>
+        <p style={{ color: T.soft, fontSize: 15, margin: '16px auto 28px', maxWidth: '40ch' }}>Get first access to new drops before they sell out, plus {promo?.value || 15}% off eligible items. Body sprays are excluded.</p>
         {newsDone ? (
-          <p style={{ fontSize: 15, color: T.ink }}>You're on the list — use code <strong>{promo?.code || 'ICONIC15'}</strong> for {promo?.value || 15}% off.</p>
+          <p style={{ fontSize: 15, color: T.ink }}>You're on the list — use code <strong>{promo?.code || 'ICONIC15'}</strong> for {promo?.value || 15}% off eligible items. Body sprays are excluded.</p>
         ) : (
           <form style={newsForm} onSubmit={handleNewsletter}>
             <input type="email" required placeholder="Email address" aria-label="email" style={newsInput} value={newsEmail} onChange={(e) => setNewsEmail(e.target.value)} />

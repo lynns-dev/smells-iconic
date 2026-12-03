@@ -21,7 +21,7 @@ import { useVariant, exposeExperiment, getVariant } from '../../lib/experiments'
 const DUO_ID = 'pick-your-role-duo';
 const DUO_PAGES = ['babygirl', 'daddy-is-a-state-of-mind'];
 
-// The bundle offered under each body mist ("Save with sets").
+// The bundle offered under each body mist ("Shop the set").
 const SET_ID = 'current-drops-set';
 
 const INGREDIENTS = 'Water, Polysorbate 20, Phenoxyethanol, Benzoic Acid, Dehydroacetic Acid, Disodium EDTA, Sodium Hydroxide.';
@@ -307,13 +307,13 @@ export default function ProductPage({ product: catalogProduct }) {
               <div style={{ ...trioCard, marginTop: 0, marginBottom: 16, borderColor: T.ink }}>
                 <div style={trioVisual}><ProductVisual id={DUO_ID} images={thumbImages(getProductById(DUO_ID))} alt="Pick Your Role Duo" width={54} /></div>
                 <div style={{ flex: 1 }}>
-                  <div style={S.label}>Pick your role · save ${getProductById(DUO_ID).originalPrice - getProductById(DUO_ID).price}</div>
+                  <div style={S.label}>Pick your role</div>
                   <div style={{ fontFamily: T.display, fontWeight: 300, fontSize: 18, marginTop: 4 }}>Babygirl + Daddy Is a State of Mind</div>
                   <div style={{ fontSize: 12, color: T.soft, marginTop: 2 }}>Two full-size mists, one for each role</div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <div style={{ fontFamily: T.display, fontSize: 17, marginBottom: 8 }}>
-                    ${getProductById(DUO_ID).price}<s style={{ fontSize: 13, color: T.soft, marginLeft: 6 }}>${getProductById(DUO_ID).originalPrice}</s>
+                    ${getProductById(DUO_ID).price}
                   </div>
                   <button onClick={() => c.add(getProductById(DUO_ID), 1)} style={trioAddBtn}>Add duo</button>
                 </div>
@@ -361,7 +361,7 @@ export default function ProductPage({ product: catalogProduct }) {
               <div style={trioCard}>
                 <div style={trioVisual}><ProductVisual id={SET_ID} images={trio.images} alt={trio.name} width={54} /></div>
                 <div style={{ flex: 1 }}>
-                  <div style={S.label}>Save with sets</div>
+                  <div style={S.label}>Shop the set</div>
                   <div style={{ fontFamily: T.display, fontWeight: 300, fontSize: 18, marginTop: 4 }}>{trio.name}</div>
                   <div style={{ fontSize: 12, color: T.soft, marginTop: 2, textTransform: 'capitalize' }}>{trio.tagline}</div>
                 </div>

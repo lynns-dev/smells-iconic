@@ -7,7 +7,7 @@ import { activePromo } from '../lib/promos';
 export function useActivePromo() {
   const [promo, setPromo] = useState(null);
   useEffect(() => {
-    const refreshPromo = () => { setPromo(activePromo() || { code: 'ICONIC15', type: 'percent', value: 15, banner: '15% OFF — USE CODE ICONIC15' }); };
+    const refreshPromo = () => { setPromo(activePromo() || { code: 'ICONIC15', type: 'percent', value: 15, banner: '15% OFF ELIGIBLE ITEMS — USE CODE ICONIC15' }); };
     refreshPromo();
     const timer = setInterval(refreshPromo, 60_000);
     return () => clearInterval(timer);
@@ -39,14 +39,14 @@ export default function SaleCallout({ appliedDiscount, onApply, style }) {
   return (
     <div style={{ ...box, ...style }}>
       {applied ? (
-        <p style={text}>✓ <strong>{promo.code}</strong> applied — {promo.value}% off your order.</p>
+        <p style={text}>✓ <strong>{promo.code}</strong> applied — {promo.value}% off eligible items.</p>
       ) : (
         <>
           <p style={text}>{promo.banner}</p>
           <button type="button" style={button} onClick={apply} disabled={busy}>{busy ? '…' : 'Apply'}</button>
         </>
       )}
-      {accepted && !applied && <p role="status" style={{...text,flexBasis:'100%',fontSize:12}}>{promo.code} saved. The code discounts your paid products and your eligible gift remains free.</p>}
+      {accepted && !applied && <p role="status" style={{...text,flexBasis:'100%',fontSize:12}}>{promo.code} saved. The code applies only to eligible items. Body sprays are excluded.</p>}
       {failed && <p style={{ ...text, flexBasis: '100%', fontSize: 12, color: '#a13d2b' }}>Couldn’t apply it — try entering {promo.code} as your discount code.</p>}
     </div>
   );

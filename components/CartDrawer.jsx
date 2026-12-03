@@ -19,7 +19,7 @@ const UNLOCKED_KEY = 'si-cart-code-unlocked';
 
 export default function CartDrawer({
   cart, open, onClose, add, remove, setQty, total,
-  appliedDiscount, applyDiscount, clearDiscount, codeDiscountAmount, discountedTotal,
+  appliedDiscount, applyDiscount, clearDiscount, canApplyDiscount, codeDiscountAmount, discountedTotal,
 }) {
   // Babygirl Solid Perfume, offered under the items until it's in the bag —
   // at UPSELL_PRICE, since the cart always has another item when it shows
@@ -65,7 +65,7 @@ export default function CartDrawer({
   const totalReassuranceVariant = useVariant('cart_total_reassurance');
   const [discountCode,setDiscountCode]=React.useState('');
   const [discountMessage,setDiscountMessage]=React.useState('');
-  const handleApplyDiscount=async (code=discountCode)=>{setDiscountMessage('Checking…');const result=await applyDiscount(code);setDiscountMessage(result?.valid?'Code applied to paid products. Your eligible gift remains free.':'That code is not valid.');return result;};
+  const handleApplyDiscount=async (code=discountCode)=>{setDiscountMessage('Checking…');const result=await applyDiscount(code);setDiscountMessage(result?.valid?'Code applied to eligible items.':'That code is not valid.');return result;};
   const [discountExpanded, setDiscountExpanded] = React.useState(false);
 
 
@@ -184,16 +184,16 @@ export default function CartDrawer({
           </div>
         )}
 
-        {(discountVisibilityVariant === 'control' || discountExpanded || appliedDiscount) ? (
+        {cart.length > 0 && !canApplyDiscount ? <p style={{ fontSize: 12, color: T.soft }}>Body sprays are excluded from discounts.</p> : (discountVisibilityVariant === 'control' || discountExpanded || appliedDiscount) ? (
           <>
             {salePromo && cart.length > 0 && <CheckoutDiscount discountCode={discountCode} setDiscountCode={setDiscountCode} discountMessage={discountMessage} setDiscountMessage={setDiscountMessage} appliedDiscount={appliedDiscount} clearDiscount={clearDiscount} handleApplyDiscount={handleApplyDiscount} />}
             {showUnlock && (
               <div style={unlockBox}>
                 {unlockState === 'done' ? (
-                  <p style={{ margin: 0, fontSize: 13, color: T.ink }}>You're in — <strong>{UNLOCK_CODE}</strong> {appliedDiscount ? 'is applied to your bag (15% off).' : 'gets you 15% off at checkout.'}</p>
+                  <p style={{ margin: 0, fontSize: 13, color: T.ink }}>You're in — <strong>{UNLOCK_CODE}</strong> {appliedDiscount ? 'is applied to eligible items (15% off).' : 'gets you 15% off eligible items at checkout.'}</p>
                 ) : (
                   <form onSubmit={handleUnlock}>
-                    <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: T.ink }}>Unlock 15% off your order</p>
+                    <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: T.ink }}>Unlock 15% off eligible items</p>
                     <div style={{ display: 'flex', gap: 10 }}>
                       <input type="email" placeholder="Enter your email" aria-label="Email for 15% off" autoComplete="email" value={unlockEmail} onChange={(e) => { setUnlockEmail(e.target.value); if (unlockState === 'error') setUnlockState('idle'); }} style={discountInput} />
                       <button type="submit" style={{ ...S.btnFill, flexShrink: 0, padding: '0 18px' }} disabled={unlockState === 'busy'}>{unlockState === 'busy' ? '…' : 'Reveal code'}</button>

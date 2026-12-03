@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import { T } from '../lib/theme';
 import { activePromo } from '../lib/promos';
+import { christmasBodySprayDeliveryActive, CHRISTMAS_BODY_SPRAY_COPY, isBodySprayLine } from '../lib/bodySprayPolicy';
 
 // Thin reassurance strip above the nav on every storefront page: two
 // columns with an icon each. Same icons as the checkout's reassurance row.
@@ -28,18 +29,22 @@ export default function TopBanner({ forcePromo = false } = {}) {
   // statically built, so a render-time check would freeze whatever was
   // running at build time into the HTML.
   // The homepage puts the sale in its own announcement bar instead.
-  const { pathname } = useRouter();
+  const { pathname, query } = useRouter();
+  const sprayPdp = pathname === '/product/[id]' && isBodySprayLine(query.id);
+  const [holidayDelivery, setHolidayDelivery] = useState(false);
   const [promo, setPromo] = useState(null);
   useEffect(() => {
-    const refreshPromo = () => { setPromo(activePromo() || { code: 'ICONIC15', type: 'percent', value: 15, banner: '15% OFF — USE CODE ICONIC15' }); };
-    refreshPromo();
-    const timer = setInterval(refreshPromo, 60_000);
+    const refreshPromo = () => { setPromo(activePromo() || { code: 'ICONIC15', type: 'percent', value: 15, banner: '15% OFF ELIGIBLE ITEMS — USE CODE ICONIC15' }); };
+    const refresh = () => { refreshPromo(); setHolidayDelivery(christmasBodySprayDeliveryActive()); };
+    refresh();
+    const timer = setInterval(refresh, 30_000);
     return () => clearInterval(timer);
   }, []);
 
   return (
     <>
-    {promo && (forcePromo || pathname !== '/') && <div style={styles.promo}>{promo.banner}</div>}
+    {holidayDelivery && <div style={{ ...styles.promo, lineHeight: 1.45 }}>{CHRISTMAS_BODY_SPRAY_COPY}</div>}
+    {!holidayDelivery && !sprayPdp && promo && (forcePromo || pathname !== '/') && <div style={styles.promo}>{promo.banner}</div>}
     <div className="top-banner" style={styles.bar}>
       <div className="top-banner-item" style={styles.item}><ShipIcon /><span>Free Shipping on Every Order</span></div>
       <div className="top-banner-item" style={styles.item}><ReturnIcon /><span>45-Day Money-Back Guarantee</span></div>

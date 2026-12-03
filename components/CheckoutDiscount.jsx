@@ -2,8 +2,9 @@ import React from 'react';
 import SaleCallout from './SaleCallout';
 import { T } from '../lib/theme';
 
-export default function CheckoutDiscount({ discountCode, setDiscountCode, discountMessage, setDiscountMessage, appliedDiscount, clearDiscount, handleApplyDiscount }) {
+export default function CheckoutDiscount({ discountCode, setDiscountCode, discountMessage, setDiscountMessage, appliedDiscount, clearDiscount, handleApplyDiscount, canApplyDiscount = true }) {
   const id = React.useId();
+  if (!canApplyDiscount) return <p style={{ fontSize: 12, color: T.soft, margin: '0 0 12px' }}>Body sprays are excluded from discounts.</p>;
   const pending = discountMessage === 'Checking…';
   const failed = Boolean(discountMessage && /not valid|isn.t valid|no longer valid|could not|couldn.t|expired|enter a|order total changed|reapply.*discount|discount.*error/i.test(discountMessage));
   const apply = () => {
