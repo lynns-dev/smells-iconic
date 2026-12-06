@@ -34,7 +34,7 @@ import { trackCart } from '../lib/cartTracking';
 // Same layout as Anese's checkout: two steps (Shipping -> Payment) with
 // large touch-friendly fields and buttons.
 //  - Step 1: shipping address, shipping method, country, contact email,
-//    "Continue to final step".
+//    "Continue to payment".
 //  - Step 2: "How do you want to pay?" — Apple Pay / Google Pay,
 //    PayPal / Venmo, then the card box, billing recap (always
 //    the shipping address), Back + Place order.
@@ -309,6 +309,8 @@ export default function CheckoutPage() {
   const [newsletter, setNewsletter] = React.useState(savedProgress?.newsletter ?? true);
   // Text opt-in: unticked by default — SMS marketing needs a clear yes.
   const [smsOptIn, setSmsOptIn] = React.useState(false);
+  const [sameBilling, setSameBilling] = React.useState(true);
+  const [billing, setBilling] = React.useState(EMPTY_ADDRESS);
   const [shipping, setShipping] = React.useState(savedProgress?.shipping ?? EMPTY_ADDRESS);
   const [step, setStep] = React.useState(savedProgress?.step === 2 && addressComplete(savedProgress?.shipping) && savedProgress?.email ? 2 : 1);
   const paymentVisible = singlePage || step === 2;
@@ -789,23 +791,17 @@ export default function CheckoutPage() {
           >
             {(step === 1 || singlePage) && (
               <section style={{ marginTop: 28 }}>
+                <div style={{ ...shipMethod, marginBottom: 20 }}>
+                  <div>
+                    <div style={{ fontWeight: 700 }}>{shippingCost === 0 ? 'Free standard shipping' : `Standard shipping · ${shippingCost.toFixed(2)}`}</div>
+                    <div style={{ fontSize: 12, color: T.soft, marginTop: 2 }}>Estimated delivery in 3–5 business days</div>
+                  </div>
+                  <strong>Order total ${grandTotal.toFixed(2)}</strong>
+                </div>
                 <div onBlur={handleIdentityBlur}>
                   <p style={fieldGroupLabel}>Shipping address</p>
                   <AddressFields value={shipping} onChange={setShipping} idPrefix="ship" inputStyle={bigInput} simplified />
                 </div>
-
-                {addressEntered && (
-                  <div style={{ marginTop: 26 }}>
-                    <p style={fieldGroupLabel}>Shipping method</p>
-                    <div style={shipMethod}>
-                      <div>
-                        <div style={{ fontWeight: 700 }}>Standard Shipping</div>
-                        <div style={{ fontSize: 12, color: T.soft, marginTop: 2 }}>3–5 business days after order placed</div>
-                      </div>
-                      <span style={{ fontWeight: 700 }}>{shippingCost === 0 ? 'Free' : `$${shippingCost.toFixed(2)}`}</span>
-                    </div>
-                  </div>
-                )}
 
                 <div style={{ marginTop: 26, display: singlePage ? 'none' : undefined }}>
                   <p style={fieldGroupLabel}>Country</p>
@@ -845,7 +841,7 @@ export default function CheckoutPage() {
                 {!singlePage && error && <p ref={errorRef} style={errorText}>{error}</p>}
 
                 <button type="submit" style={{ ...bigButton, marginTop: 24, display: singlePage ? 'none' : undefined }} disabled={submitting}>
-                  Continue to final step
+                  Continue to payment
                 </button>
 
                 <div className="mobile-reviews-carousel">
@@ -910,7 +906,7 @@ export default function CheckoutPage() {
 
                 </>}
 
-                <StripeCheckoutButton submitRef={stripeSubmitRef} onReady={setStripeReady} onBusy={setSubmitting} disabled={submitting} onError={setError} getPayload={() => ({ amount: grandTotal, items: cart, email, shipping, discountCode: appliedDiscount?.code || '', freeShipping: shippingCost === 0, shippingProtection: 0, eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />
+                <StripeCheckoutButton getBillingAddress={() => sameBilling ? shipping : addressComplete(billing) && billing.name.trim() ? billing : null} submitRef={stripeSubmitRef} onReady={setStripeReady} onBusy={setSubmitting} disabled={submitting} onError={setError} getPayload={() => ({ amount: grandTotal, items: cart, email, shipping, discountCode: appliedDiscount?.code || '', freeShipping: shippingCost === 0, shippingProtection: 0, eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />
 
                 {!STRIPE_ONLY && <>
                 <div style={{ ...paymentList, marginTop: 20 }}>
@@ -978,7 +974,15 @@ export default function CheckoutPage() {
                 </>}
                 <div style={{ marginTop: 20 }}>
                   <p style={fieldGroupLabel}>Billing address</p>
-                  <div style={billingRecap}>
+                  {STRIPE_ONLY && (
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                      <input type="checkbox" checked={sameBilling} disabled={submitting} onChange={(event) => setSameBilling(event.target.checked)} />
+                      Use shipping address for billing
+                    </label>
+                  )}
+                  {STRIPE_ONLY && !sameBilling ? (
+                    <AddressFields value={billing} onChange={setBilling} idPrefix="bill" inputStyle={bigInput} simplified />
+                  ) : <div style={billingRecap}>
                     <CheckIcon style={{ color: T.ink, flexShrink: 0, marginTop: 3 }} />
                     <div>
                       <div style={{ fontWeight: 700, marginBottom: 4 }}>Same as shipping address</div>
@@ -988,7 +992,7 @@ export default function CheckoutPage() {
                         {shipping.city}, {shipping.state} {shipping.zip}
                       </div>
                     </div>
-                  </div>
+                  </div>}
                 </div>
 
                 {error && <p ref={errorRef} style={errorText}>{error}</p>}

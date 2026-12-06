@@ -18,7 +18,7 @@ function loadStripe() {
 }
 const orderKey = p => JSON.stringify([p.amount, p.items, p.email, p.shipping, p.discountCode, p.freeShipping, p.shippingProtection]);
 const contact = shipping => ({ name: shipping.name || `${shipping.firstName || ''} ${shipping.lastName || ''}`.trim(), address: { line1: shipping.address, line2: shipping.apt || '', city: shipping.city, state: shipping.state, postal_code: shipping.zip, country: 'US' } });
-export default function StripeCheckoutButton({ getPayload, disabled, onError, onBusy, onReady, submitRef }) {
+export default function StripeCheckoutButton({ getPayload, getBillingAddress, disabled, onError, onBusy, onReady, submitRef }) {
   const [failed, setFailed] = React.useState(false);
   const [expressAvailable, setExpressAvailable] = React.useState(false);
   const paymentMount = React.useRef(null);
@@ -29,7 +29,7 @@ export default function StripeCheckoutButton({ getPayload, disabled, onError, on
   const attempted = React.useRef(false);
   const confirming = React.useRef(false);
   const latest = React.useRef(null);
-  latest.current = { getPayload, onError, onBusy, onReady };
+  latest.current = { getPayload, getBillingAddress, disabled, onError, onBusy, onReady };
   const enabled = process.env.NEXT_PUBLIC_STRIPE_CHECKOUT_ENABLED === 'true';
   const stop = () => {
     version.current++; checkout.current?.destroy(); checkout.current = null;
@@ -71,11 +71,13 @@ export default function StripeCheckoutButton({ getPayload, disabled, onError, on
       payment.on('ready', () => { if (run === version.current) latest.current.onReady?.(true); });
       express.on('ready', event => { if (run === version.current) setExpressAvailable(!!event.availablePaymentMethods && Object.values(event.availablePaymentMethods).some(Boolean)); });
       async function confirm(expressCheckoutConfirmEvent) {
-        if (run !== version.current || confirming.current || disabled) return;
+        if (run !== version.current || confirming.current || latest.current.disabled) return;
         if (snapshot.current !== orderKey(latest.current.getPayload())) { stop(); attempted.current = false; return; }
+        const billing = expressCheckoutConfirmEvent ? payload.shipping : latest.current.getBillingAddress();
+        if (!billing) { latest.current.onError?.('Enter your complete billing address.'); return; }
         confirming.current = true; latest.current.onBusy?.(true); latest.current.onError?.('');
         try {
-          const result = await loaded.actions.confirm({ billingAddress: contact(payload.shipping), ...(expressCheckoutConfirmEvent ? { expressCheckoutConfirmEvent } : {}) });
+          const result = await loaded.actions.confirm({ billingAddress: contact(billing), ...(expressCheckoutConfirmEvent ? { expressCheckoutConfirmEvent } : {}) });
           if (result.type === 'error') throw new Error(result.error.message);
           window.location.assign(`/stripe-return?session_id=${encodeURIComponent(result.session.id)}`);
         } catch (error) { latest.current.onError?.(error.message || 'Payment could not complete. Please try again.'); }
@@ -91,10 +93,10 @@ export default function StripeCheckoutButton({ getPayload, disabled, onError, on
   }
   if (!enabled) return null;
   return <div style={{ width: '100%', marginTop: 20 }}>
-    <div style={{ display: expressAvailable ? 'block' : 'none', marginBottom: 20 }}>
-      <p style={{ fontSize: 12, color: T.soft, textAlign: 'center', margin: '0 0 10px' }}>Express checkout</p>
+    <div style={{ marginBottom: expressAvailable ? 20 : 0 }}>
+      {expressAvailable && <p style={{ fontSize: 12, color: T.soft, textAlign: 'center', margin: '0 0 10px' }}>Express checkout</p>}
       <div ref={expressMount} />
-      <p style={{ fontSize: 12, color: T.soft, textAlign: 'center', margin: '14px 0 0' }}>or pay by card</p>
+      {expressAvailable && <p style={{ fontSize: 12, color: T.soft, textAlign: 'center', margin: '14px 0 0' }}>or pay by card</p>}
     </div>
     <div style={{ border: `1.5px solid ${T.ink}`, borderRadius: 14, background: '#fff', overflow: 'hidden' }}>
       <div style={{ padding: 18, borderBottom: `1px solid ${T.line}`, fontWeight: 700, fontSize: 16 }}>Credit or Debit Card</div>

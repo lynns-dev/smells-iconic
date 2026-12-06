@@ -15,7 +15,6 @@ import { T, S } from '../lib/theme';
 import { exposeExperiment } from '../lib/experiments';
 import { activePromo } from '../lib/promos';
 
-const DEFAULT_MESSAGES = ['$28 body sprays · no discounts apply'];
 
 export default function HomePage() {
   const c = useCart();
@@ -65,7 +64,6 @@ export default function HomePage() {
     const recommendPct = count === 0 ? 0 : Math.round((all.filter((r) => r.rating >= 4).length / count) * 100);
     return { all, count, average, recommendPct };
   }, [reviewsByProduct]);
-  const [bannerIndex, setBannerIndex] = React.useState(0);
   // While a holiday sale is running (lib/promos.js) the bar shows only the
   // sale, so a smaller code never sits next to it. Checked after mount since
   // this page is statically built.
@@ -76,31 +74,10 @@ export default function HomePage() {
     const timer = setInterval(refreshPromo, 60_000);
     return () => clearInterval(timer);
   }, []);
-  const bannerMessages = promo ? [promo.banner] : DEFAULT_MESSAGES;
-
-  React.useEffect(() => {
-    const id = setInterval(() => {
-      setBannerIndex((i) => (i + 1) % bannerMessages.length);
-    }, 3500);
-    return () => clearInterval(id);
-  }, [bannerMessages.length]);
 
   return (
     <div>
-      <div style={announce}>
-        <div
-          style={{
-            display: 'flex',
-            width: `${bannerMessages.length * 100}%`,
-            transform: `translateX(-${(100 / bannerMessages.length) * bannerIndex}%)`,
-            transition: 'transform 0.6s ease',
-          }}
-        >
-          {bannerMessages.map((msg, i) => (
-            <span key={i} style={{ width: `${100 / bannerMessages.length}%` }}>{msg}</span>
-          ))}
-        </div>
-      </div>
+      {promo && <div style={announce}>{promo.banner}</div>}
       <Header cartCount={c.count} onCartClick={() => c.setOpen(true)} />
       <BlackFridayPromo />
       <section id="shop" style={band}>
