@@ -1,4 +1,3 @@
-import BlackFridayPromo from '../components/BlackFridayPromo';
 import CollectionPurchase from '../components/CollectionPurchase';
 import React from 'react';
 import Link from 'next/link';
@@ -13,7 +12,6 @@ import { useCart } from '../lib/useCart';
 import { useAllReviews } from '../lib/useReviews';
 import { T, S } from '../lib/theme';
 import { exposeExperiment } from '../lib/experiments';
-import { activePromo } from '../lib/promos';
 
 
 export default function HomePage() {
@@ -64,22 +62,9 @@ export default function HomePage() {
     const recommendPct = count === 0 ? 0 : Math.round((all.filter((r) => r.rating >= 4).length / count) * 100);
     return { all, count, average, recommendPct };
   }, [reviewsByProduct]);
-  // While a holiday sale is running (lib/promos.js) the bar shows only the
-  // sale, so a smaller code never sits next to it. Checked after mount since
-  // this page is statically built.
-  const [promo, setPromo] = React.useState(null);
-  React.useEffect(() => {
-    const refreshPromo = () => { setPromo(activePromo()); };
-    refreshPromo();
-    const timer = setInterval(refreshPromo, 60_000);
-    return () => clearInterval(timer);
-  }, []);
-
   return (
     <div>
-      {promo && <div style={announce}>{promo.banner}</div>}
       <Header cartCount={c.count} onCartClick={() => c.setOpen(true)} />
-      <BlackFridayPromo />
       <section id="shop" style={band}>
         <div style={{ ...S.wrap, textAlign: 'center' }}>
           <p style={S.label}>The archive</p>
@@ -195,9 +180,9 @@ export default function HomePage() {
       <section style={{ ...band, textAlign: 'center', borderTop: `1px solid ${T.line}` }}>
         <p style={S.label}>The list</p>
         <h2 style={{ ...S.h2, marginTop: 12 }}>Get access <span style={S.it}>before it drops.</span></h2>
-        <p style={{ color: T.soft, fontSize: 15, margin: '16px auto 28px', maxWidth: '40ch' }}>Get first access to new drops before they sell out, plus {promo?.value || 15}% off eligible items. Body sprays are excluded.</p>
+        <p style={{ color: T.soft, fontSize: 15, margin: '16px auto 28px', maxWidth: '40ch' }}>Get first access to new drops before they sell out.</p>
         {newsDone ? (
-          <p style={{ fontSize: 15, color: T.ink }}>You're on the list — use code <strong>{promo?.code || 'ICONIC15'}</strong> for {promo?.value || 15}% off eligible items. Body sprays are excluded.</p>
+          <p style={{ fontSize: 15, color: T.ink }}>You’re on the list. Thanks for signing up.</p>
         ) : (
           <form style={newsForm} onSubmit={handleNewsletter}>
             <input type="email" required placeholder="Email address" aria-label="email" style={newsInput} value={newsEmail} onChange={(e) => setNewsEmail(e.target.value)} />
