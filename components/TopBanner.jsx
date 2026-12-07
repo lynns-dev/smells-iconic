@@ -31,9 +31,6 @@ export default function TopBanner() {
     return () => clearInterval(timer);
   }, []);
 
-  return () => clearInterval(timer);
-  }, []);
-
   return (
     <>
     {holidayDelivery && <div style={{ ...styles.promo, lineHeight: 1.45 }}>{CHRISTMAS_BODY_SPRAY_COPY}</div>}
