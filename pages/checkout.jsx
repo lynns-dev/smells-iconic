@@ -793,7 +793,7 @@ export default function CheckoutPage() {
               <section style={{ marginTop: 28 }}>
                 <div style={{ ...shipMethod, marginBottom: 20 }}>
                   <div>
-                    <div style={{ fontWeight: 700 }}>{shippingCost === 0 ? 'Free standard shipping' : `Standard shipping · ${shippingCost.toFixed(2)}`}</div>
+                    <div style={{ fontWeight: 700 }}>{shippingCost === 0 ? 'Free standard shipping' : `Standard shipping · $${shippingCost.toFixed(2)}`}</div>
                     <div style={{ fontSize: 12, color: T.soft, marginTop: 2 }}>Estimated delivery in 3–5 business days</div>
                   </div>
                   <strong>Order total ${grandTotal.toFixed(2)}</strong>
