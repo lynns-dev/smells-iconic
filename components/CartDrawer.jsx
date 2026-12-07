@@ -8,14 +8,11 @@ import { rememberIdentity } from '../lib/identity';
 import { getVisitorId } from '../lib/session';
 import { trackCart } from '../lib/cartTracking';
 import TopBanner from './TopBanner';
-import SaleCallout, { useActivePromo } from './SaleCallout';
 import { shippingFor } from '../lib/shipping';
 import { useVariant, exposeExperiment } from '../lib/experiments';
 import { getProductById, UPSELL_ID, UPSELL_PRICE, thumbImages } from '../lib/products';
 
-// Code revealed by the cart's email field (must exist in admin → Discounts).
-const UNLOCK_CODE = 'ICONIC15';
-const UNLOCKED_KEY = 'si-cart-code-unlocked';
+const SIGNUP_KEY = 'si-cart-code-unlocked';
 
 export default function CartDrawer({
   cart, open, onClose, add, remove, setQty, total,
@@ -26,14 +23,12 @@ export default function CartDrawer({
   // (lib/useCart.js priceCart).
   const upsell = getProductById(UPSELL_ID);
   const showUpsell = Boolean(upsell && add && cart.length > 0 && !cart.some((i) => i.id === upsell.id));
-  // "Unlock 15% off": an email field that reveals and applies the code, and
-  // adds them to the contact list (admin → Subscribers) as opted in.
-  // Remembered on this device so it isn't offered again once used.
+  // Keep cart newsletter signup without publicly advertising a discount.
   const [unlockEmail, setUnlockEmail] = React.useState('');
   const [unlockState, setUnlockState] = React.useState('idle'); // idle | busy | done | error
   const [alreadyUnlocked, setAlreadyUnlocked] = React.useState(false);
   React.useEffect(() => {
-    try { setAlreadyUnlocked(Boolean(window.localStorage.getItem(UNLOCKED_KEY))); } catch { /* storage blocked */ }
+    try { setAlreadyUnlocked(Boolean(window.localStorage.getItem(SIGNUP_KEY))); } catch { /* storage blocked */ }
   }, []);
   const handleUnlock = async (e) => {
     e.preventDefault();
@@ -47,14 +42,10 @@ export default function CartDrawer({
       body: JSON.stringify({ email, consent: true, source: 'cart', journeyId: getVisitorId(), cart: cart.map((i) => ({ id: i.id, name: i.name, quantity: i.quantity, price: i.price })) }),
       keepalive: true,
     }).catch(() => {});
-    await applyDiscount(UNLOCK_CODE).catch(() => ({}));
-    try { window.localStorage.setItem(UNLOCKED_KEY, '1'); } catch { /* storage blocked */ }
+    try { window.localStorage.setItem(SIGNUP_KEY, '1'); } catch { /* storage blocked */ }
     setUnlockState('done');
   };
-  // During a holiday sale the cart (and its exit popup) offers the sale code
-  // instead, so the 15% unlock can't swap a shopper's 20% code for a smaller one.
-  const salePromo = useActivePromo();
-  const showUnlock = !salePromo && cart.length > 0 && !alreadyUnlocked && !(appliedDiscount && unlockState !== 'done');
+  const showSignup = cart.length > 0 && (!alreadyUnlocked || unlockState === 'done');
 
   const subtotal = cart.reduce((sum, item) => sum + (item.originalPrice ?? item.price) * item.quantity, 0);
   const discountTotal = subtotal - total;
@@ -184,19 +175,23 @@ export default function CartDrawer({
           </div>
         )}
 
-        {cart.length > 0 && !canApplyDiscount ? <p style={{ fontSize: 12, color: T.soft }}>Body sprays are excluded from discounts.</p> : (discountVisibilityVariant === 'control' || discountExpanded || appliedDiscount) ? (
+        {canApplyDiscount && (discountVisibilityVariant === 'control' || discountExpanded || appliedDiscount ? (
           <>
-            {salePromo && cart.length > 0 && <CheckoutDiscount discountCode={discountCode} setDiscountCode={setDiscountCode} discountMessage={discountMessage} setDiscountMessage={setDiscountMessage} appliedDiscount={appliedDiscount} clearDiscount={clearDiscount} handleApplyDiscount={handleApplyDiscount} />}
-            {showUnlock && (
+            <CheckoutDiscount discountCode={discountCode} setDiscountCode={setDiscountCode} discountMessage={discountMessage} setDiscountMessage={setDiscountMessage} appliedDiscount={appliedDiscount} clearDiscount={clearDiscount} handleApplyDiscount={handleApplyDiscount} />
+          </>
+        ) : (
+          <button type="button" onClick={() => setDiscountExpanded(true)} style={{ background: 'none', border: 'none', padding: '10px 0', color: T.ink, fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }}>Have a discount code?</button>
+        ))}
+            {showSignup && (
               <div style={unlockBox}>
                 {unlockState === 'done' ? (
-                  <p style={{ margin: 0, fontSize: 13, color: T.ink }}>You're in — <strong>{UNLOCK_CODE}</strong> {appliedDiscount ? 'is applied to eligible items (15% off).' : 'gets you 15% off eligible items at checkout.'}</p>
+                  <p style={{ margin: 0, fontSize: 13, color: T.ink }}>You’re on the list. Thanks for signing up.</p>
                 ) : (
                   <form onSubmit={handleUnlock}>
-                    <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: T.ink }}>Unlock 15% off eligible items</p>
+                    <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: T.ink }}>Get first access to new drops</p>
                     <div style={{ display: 'flex', gap: 10 }}>
-                      <input type="email" placeholder="Enter your email" aria-label="Email for 15% off" autoComplete="email" value={unlockEmail} onChange={(e) => { setUnlockEmail(e.target.value); if (unlockState === 'error') setUnlockState('idle'); }} style={discountInput} />
-                      <button type="submit" style={{ ...S.btnFill, flexShrink: 0, padding: '0 18px' }} disabled={unlockState === 'busy'}>{unlockState === 'busy' ? '…' : 'Reveal code'}</button>
+                      <input type="email" placeholder="Enter your email" aria-label="Email for new drops" autoComplete="email" value={unlockEmail} onChange={(e) => { setUnlockEmail(e.target.value); if (unlockState === 'error') setUnlockState('idle'); }} style={discountInput} />
+                      <button type="submit" style={{ ...S.btnFill, flexShrink: 0, padding: '0 18px' }} disabled={unlockState === 'busy'}>{unlockState === 'busy' ? '…' : 'Subscribe'}</button>
                     </div>
                     {unlockState === 'error' && <p style={{ fontSize: 12, color: '#a13d2b', margin: '6px 0 0' }}>Enter a valid email address.</p>}
                     <p style={{ fontSize: 10, color: T.soft, margin: '6px 0 0' }}>By signing up you agree to receive emails from Smells Iconic. Unsubscribe anytime.</p>
@@ -204,10 +199,6 @@ export default function CartDrawer({
                 )}
               </div>
             )}
-          </>
-        ) : (
-          <button type="button" onClick={() => setDiscountExpanded(true)} style={{ background: 'none', border: 'none', padding: '10px 0', color: T.ink, fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }}>Have a discount code or want 15% off? Reveal offer</button>
-        )}
 
         </div>
 

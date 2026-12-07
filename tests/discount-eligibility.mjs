@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+
+// Exercise actual pricing sources with synthetic discount storage and no processor calls.
+const context = {
+  getDiscounts: async () => [{ code: 'QA15', type: 'percent', value: 15 }, { code: 'QA50', type: 'fixed', value: 50 }],
+  findPromo: () => null,
+  verifyOffer: () => null,
+  offerSavings: () => 0,
+  offerLabel: () => '',
+  offerEconomics: () => ({}),
+  withBringBackAvailability: product => product,
+  getBringBackCount: async () => 0,
+  RETURN_PRODUCT: 'not-used-in-test',
+};
+function load(relativePath, exports) {
+  const source = readFileSync(new URL(relativePath, import.meta.url), 'utf8')
+    .replace(/^import .*\n/gm, '').replace(/\bexport /g, '');
+  Object.assign(context, runInNewContext(`(() => { ${source}\nreturn {${exports}}; })()`, context));
+}
+load('../lib/products.js', 'getProductById,UPSELL_ID,UPSELL_PRICE,BABYGIRL_PERFUME_ID,BABYGIRL_PERFUME_TEST_PRICE');
+load('../lib/bodySprayPolicy.js', 'discountableCents,couponSavingsCents');
+load('../lib/shipping.js', 'shippingFor');
+load('../lib/shopPayQuote.js', 'quoteShopPayCart');
+load('../lib/validateCheckout.js', 'validateCheckout');
+
+const { quoteShopPayCart, validateCheckout, discountableCents, couponSavingsCents } = context;
+const mist = [{ id: 'babygirl', quantity: 1, price: 0.01 }];
+const mixed = [...mist, { id: 'babygirl-perfume', quantity: 1 }];
+const one = await quoteShopPayCart(mist, ' qa15 ');
+assert.deepEqual([one.subtotal, one.discount, one.shipping, one.total], [28, 4.2, 5, 28.8]);
+// A mist set is eligible in the shared browser/server calculation. The
+// live catalog currently hides these sets, so do not make them purchasable.
+const setCents = discountableCents([{ id: 'pick-your-role-duo', price: 56, quantity: 1 }]);
+assert.equal(couponSavingsCents({ type: 'percent', value: 15 }, setCents), 840);
+await assert.rejects(() => quoteShopPayCart([{ id: 'pick-your-role-duo', quantity: 1 }], 'QA15'), /no longer available/);
+const mix = await quoteShopPayCart(mixed, 'QA15');
+assert.deepEqual([mix.subtotal, mix.discount, mix.shipping], [87, 13.05, 5]);
+const empty = await quoteShopPayCart(mist, '');
+assert.deepEqual([empty.discount, empty.total], [0, 33]);
+const fixed = await quoteShopPayCart(mist, 'QA50');
+assert.deepEqual([fixed.discount, fixed.total], [28, 5]);
+await assert.rejects(() => quoteShopPayCart(mist, 'NO_VALID_CODE'), /no longer valid/);
+assert.equal((await validateCheckout({ items: mist, discountCode: 'QA15', amount: 28.80 })).total, 28.80);
+await assert.rejects(() => validateCheckout({ items: mist, discountCode: 'QA15', amount: 33 }), /total changed/);
+console.log('PASS: single mist, hidden mist set policy, mixed cart, valid/invalid/fixed/no code, unchanged $5 shipping, and Stripe server charge amount; no payment.');
