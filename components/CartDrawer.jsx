@@ -128,7 +128,7 @@ export default function CartDrawer({
 
         {cart.length > 0 && (
           <p style={{ fontSize: 12, color: T.ink, margin: '0 0 20px', flexShrink: 0 }}>
-            <strong>Free shipping on every order.</strong> Ships within 1 business day.
+            <strong>${shippingCost.toFixed(2)} standard shipping.</strong> Ships within 1 business day.
           </p>
         )}
 
@@ -230,7 +230,7 @@ export default function CartDrawer({
           )}
           <div style={summaryRow}>
             <span style={{ color: T.soft }}>Shipping</span>
-            <span>Free</span>
+            <span>${shippingCost.toFixed(2)}</span>
           </div>
           {totalReassuranceVariant === 'reassurance' && <p style={{ fontSize: 11, color: T.soft, margin: '8px 0 0' }}>Shipping is shown above. No shipping surprise at checkout.</p>}
           <div style={{ display: 'flex', justifyContent: 'space-between', margin: '14px 0 18px' }}>

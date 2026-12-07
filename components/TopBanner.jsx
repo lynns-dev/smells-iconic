@@ -46,7 +46,7 @@ export default function TopBanner({ forcePromo = false } = {}) {
     {holidayDelivery && <div style={{ ...styles.promo, lineHeight: 1.45 }}>{CHRISTMAS_BODY_SPRAY_COPY}</div>}
     {!holidayDelivery && !sprayPdp && promo && (forcePromo || pathname !== '/') && <div style={styles.promo}>{promo.banner}</div>}
     <div className="top-banner" style={styles.bar}>
-      <div className="top-banner-item" style={styles.item}><ShipIcon /><span>Free Shipping on Every Order</span></div>
+      <div className="top-banner-item" style={styles.item}><ShipIcon /><span>$5 Flat-Rate Shipping</span></div>
       <div className="top-banner-item" style={styles.item}><ReturnIcon /><span>45-Day Money-Back Guarantee</span></div>
       <style jsx>{`
         @media (max-width: 680px) {

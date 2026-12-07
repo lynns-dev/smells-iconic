@@ -3,7 +3,7 @@ import PolicyLayout, { PolicySection } from '../components/PolicyLayout';
 
 export default function ShippingPolicy() {
   return (
-    <PolicyLayout title="Shipping Policy" updated="July 2026">
+    <PolicyLayout title="Shipping Policy" updated="December 2026">
       <p>We currently ship to addresses within the United States only.</p>
 
       <PolicySection title="Processing time">
@@ -14,7 +14,7 @@ export default function ShippingPolicy() {
       </PolicySection>
 
       <PolicySection title="Shipping cost">
-        <p>Standard shipping is free on every order.</p>
+        <p>Standard shipping is $5 per order.</p>
       </PolicySection>
 
       <PolicySection title="Delivery estimates">
