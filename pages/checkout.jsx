@@ -12,7 +12,6 @@ import PopularBadge from '../components/PopularBadge';
 import AddressFields from '../components/AddressFields';
 import { SMS_CONSENT_TEXT } from '../lib/sms/consent';
 import PayPalButton from '../components/PayPalButton';
-import TopBanner from '../components/TopBanner';
 import { shippingFor } from '../lib/shipping';
 import { thumbImages } from '../lib/products';
 import {
@@ -31,7 +30,7 @@ import { loadCheckoutProgress, saveCheckoutProgress, clearCheckoutProgress } fro
 import { T, S } from '../lib/theme';
 import { trackCart } from '../lib/cartTracking';
 
-// Same layout as Anese's checkout: two steps (Shipping -> Payment) with
+// Production uses a single checkout page. The historical fallback keeps two steps with
 // large touch-friendly fields and buttons.
 //  - Step 1: shipping address, shipping method, country, contact email,
 //    "Continue to payment".
@@ -310,6 +309,7 @@ export default function CheckoutPage() {
   // Text opt-in: unticked by default — SMS marketing needs a clear yes.
   const [smsOptIn, setSmsOptIn] = React.useState(false);
   const [sameBilling, setSameBilling] = React.useState(true);
+  const [expressTarget, setExpressTarget] = React.useState(null);
   const [billing, setBilling] = React.useState(EMPTY_ADDRESS);
   const [shipping, setShipping] = React.useState(savedProgress?.shipping ?? EMPTY_ADDRESS);
   const [step, setStep] = React.useState(savedProgress?.step === 2 && addressComplete(savedProgress?.shipping) && savedProgress?.email ? 2 : 1);
@@ -431,6 +431,7 @@ export default function CheckoutPage() {
   }, [hydrated]);
 
   const addressEntered = addressComplete(shipping);
+  const stripeDetailsReady = addressEntered && EMAIL_RE.test(email.trim()) && Boolean(shipping.name.trim());
   // Use the same pre-discount subtotal as the server quote.
   const shippingCost = shippingFor(total);
   const grandTotal = discountedTotal + shippingCost;
@@ -664,7 +665,18 @@ export default function CheckoutPage() {
       return;
     }
 
-    if (STRIPE_ONLY) { await stripeSubmitRef.current?.(); return; }
+    if (STRIPE_ONLY) {
+      if (!stripeDetailsReady) {
+        setError('Enter your email and complete shipping address before paying.');
+        return;
+      }
+      if (singlePage) {
+        saveContact();
+        trackCart('address');
+      }
+      await stripeSubmitRef.current?.();
+      return;
+    }
 
     if (!addressComplete(shipping) || !email.trim()) {
       setError('Enter your email and complete shipping address before paying.');
@@ -759,7 +771,6 @@ export default function CheckoutPage() {
 
   return (
     <div>
-      <TopBanner forcePromo />
       <header className="desktop-topbar" style={topbar}>
         <div style={{ ...S.wrap, display: 'flex', alignItems: 'center', justifyContent: 'center', height: 112 }}>
           <Link href="/" style={{ textDecoration: 'none' }}>
@@ -779,9 +790,15 @@ export default function CheckoutPage() {
           {!checkoutVariant && <p role="status">Loading checkout…</p>}
           <div style={{ display: checkoutVariant ? undefined : 'none' }}>
           <div ref={formTopRef} />
-          <div className="mobile-order-summary">
+          <details className="mobile-order-summary">
+            <summary className="summary-toggle">
+              <span className="summary-closed">Show order summary <span aria-hidden="true">⌄</span></span>
+              <span className="summary-open">Hide order summary <span aria-hidden="true">⌃</span></span>
+              <strong>{`${grandTotal.toFixed(2)}`}</strong>
+            </summary>
             <OrderSummaryPanel cart={cart} setQty={setQty} {...totalsProps} {...discountProps} />
-          </div>
+          </details>
+          {STRIPE_ONLY && singlePage && <div ref={setExpressTarget} />}
 
           <form
             onSubmit={handleStepSubmit}
@@ -791,23 +808,12 @@ export default function CheckoutPage() {
           >
             {(step === 1 || singlePage) && (
               <section style={{ marginTop: 28 }}>
-                <div onBlur={handleIdentityBlur}>
-                  <p style={fieldGroupLabel}>Shipping address</p>
-                  <AddressFields value={shipping} onChange={setShipping} idPrefix="ship" inputStyle={bigInput} simplified />
-                </div>
-
-                <div style={{ marginTop: 26, display: singlePage ? 'none' : undefined }}>
-                  <p style={fieldGroupLabel}>Country</p>
-                  <select value="United States" readOnly style={{ ...bigInput, color: T.soft }}>
-                    <option>United States</option>
-                  </select>
-                </div>
-
-                <h1 style={{ ...stepTitle, marginTop: 30 }}>Contact</h1>
+                <h1 style={stepTitle}>Contact</h1>
 
                 <div style={{ marginTop: 18 }}>
                   <input
                     type="email"
+                    aria-label="Email"
                     placeholder="Email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -831,22 +837,38 @@ export default function CheckoutPage() {
                   )}
                 </div>
 
+                <h2 style={{ ...stepTitle, marginTop: 30, marginBottom: 14 }}>Delivery</h2>
+                <div onBlur={handleIdentityBlur}>
+                  <p style={fieldGroupLabel}>Country/region</p>
+                  <div className="shipping-method" style={{ marginBottom: 16 }}><span>United States</span></div>
+                  <p style={fieldGroupLabel}>Shipping address</p>
+                  <AddressFields value={shipping} onChange={setShipping} idPrefix="ship" inputStyle={bigInput} simplified />
+                </div>
+                <div style={{ marginTop: 22 }}>
+                  <p style={fieldGroupLabel}>Shipping method</p>
+                  <div className="shipping-method">
+                    <span>Standard shipping</span>
+                    <strong>{shippingCost === 0 ? 'Free' : `${shippingCost.toFixed(2)}`}</strong>
+                  </div>
+                </div>
+
                 {!singlePage && error && <p ref={errorRef} style={errorText}>{error}</p>}
 
                 <button type="submit" style={{ ...bigButton, marginTop: 24, display: singlePage ? 'none' : undefined }} disabled={submitting}>
                   Continue to payment
                 </button>
 
-                <div className="mobile-reviews-carousel">
-                  <ReviewsCarousel reviews={featuredReviews} />
-                </div>
+                {!singlePage && (
+                  <div className="mobile-reviews-carousel">
+                    <ReviewsCarousel reviews={featuredReviews} />
+                  </div>
+                )}
               </section>
             )}
 
             {paymentVisible && (
               <section style={{ marginTop: 28 }}>
-                <h1 style={stepTitle}>How do you want to pay?</h1>
-                {singlePage && <p style={{ fontWeight: 700 }}>Order total: ${grandTotal.toFixed(2)} · Includes shipping</p>}
+                <h2 style={stepTitle}>Payment</h2>
                 <p style={{ fontSize: 13, color: T.soft, marginTop: 10 }}>All transactions are secure and encrypted.</p>
 
                 {/* Every way to pay other than typing a card, stacked above
@@ -899,7 +921,13 @@ export default function CheckoutPage() {
 
                 </>}
 
-                <StripeCheckoutButton getBillingAddress={() => sameBilling ? shipping : addressComplete(billing) && billing.name.trim() ? billing : null} submitRef={stripeSubmitRef} onReady={setStripeReady} onBusy={setSubmitting} disabled={submitting} onError={setError} getPayload={() => ({ amount: grandTotal, items: cart, email, shipping, discountCode: appliedDiscount?.code || '', freeShipping: shippingCost === 0, shippingProtection: 0, eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />
+                {STRIPE_ONLY && (
+                  stripeDetailsReady && (!singlePage || expressTarget) ? (
+                    <StripeCheckoutButton expressTarget={singlePage ? expressTarget : null} onExpressConfirm={singlePage ? () => { saveContact(); trackCart('address'); } : undefined} getBillingAddress={() => sameBilling ? shipping : addressComplete(billing) && billing.name.trim() ? billing : null} submitRef={stripeSubmitRef} onReady={setStripeReady} onBusy={setSubmitting} disabled={submitting} onError={setError} getPayload={() => ({ amount: grandTotal, items: cart, email, shipping, discountCode: appliedDiscount?.code || '', freeShipping: shippingCost === 0, shippingProtection: 0, eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />
+                  ) : (
+                    <p className="payment-placeholder">Enter your email and shipping address to see available payment methods.</p>
+                  )
+                )}
 
                 {!STRIPE_ONLY && <>
                 <div style={{ ...paymentList, marginTop: 20 }}>
@@ -999,7 +1027,7 @@ export default function CheckoutPage() {
                     disabled={submitting || (STRIPE_ONLY ? !stripeReady : (SQUARE_ENABLED && !squareReady))}
                     style={{ ...bigButton, flex: 1, opacity: submitting || (STRIPE_ONLY ? !stripeReady : (SQUARE_ENABLED && !squareReady)) ? 0.6 : 1 }}
                   >
-                    {submitting ? 'Processing…' : `Place order — $${grandTotal.toFixed(2)}`}
+                    {submitting ? 'Processing…' : 'Pay now'}
                   </button>
                 </div>
 
@@ -1070,8 +1098,11 @@ export default function CheckoutPage() {
         :global(body) { background: #FFFFFF; }
         :global(.row-2) { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
         .mobile-topbar { display: none; }
-        .checkout-grid { grid-template-columns: 1.35fr 1fr; }
-        .form-col { padding: 32px 20px; }
+        .checkout-grid { grid-template-columns: minmax(0, 1.17fr) minmax(0, 1fr); }
+        .form-col { min-width: 0; padding: 32px 42px; }
+        .shipping-method { display: flex; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid #b8b8b8; border-radius: 8px; font-size: 14px; }
+        .payment-placeholder { padding: 16px; border: 1px solid #ddd; border-radius: 8px; color: ${T.soft}; font-size: 14px; }
+        form :global(input:not([type="checkbox"]):focus-visible), form :global(select:focus-visible) { outline: 2px solid ${T.ink} !important; outline-offset: 1px; }
         .reassurance-grid { grid-template-columns: repeat(4, 1fr); }
         @media (max-width: 860px) {
           .reassurance-grid { grid-template-columns: repeat(2, 1fr); }
@@ -1089,14 +1120,21 @@ export default function CheckoutPage() {
             overflow-y: auto;
           }
         }
-        .mobile-order-summary { display: block; }
+        .mobile-order-summary { display: block; margin: 0 -20px; padding: 0 20px 14px; background: #fafafa; border-block: 1px solid #ebebeb; }
+        .summary-toggle { display: flex; align-items: center; justify-content: space-between; min-height: 50px; margin-bottom: -14px; gap: 16px; list-style: none; cursor: pointer; font-size: 14px; color: ${T.ink}; }
+        .summary-toggle::-webkit-details-marker { display: none; }
+        .summary-toggle strong { font-size: 17px; white-space: nowrap; }
+        .summary-open { display: none; }
+        details[open] .summary-toggle { margin-bottom: 4px; }
+        details[open] .summary-closed { display: none; }
+        details[open] .summary-open { display: inline; }
         .mobile-reviews-carousel { display: none; }
         @media (max-width: 860px) {
           .checkout-grid { grid-template-columns: 1fr; }
           .desktop-topbar { display: none; }
           .mobile-topbar { display: flex; }
           .order-summary { display: none; }
-          .form-col { padding: 32px 25px; }
+          .form-col { padding: 0 20px 30px; border-right: 0 !important; }
           .mobile-reviews-carousel { display: block; margin-top: 20px; }
         }
         @media (min-width: 861px) {
@@ -1131,9 +1169,9 @@ const mobileTopbar = {
   alignItems: 'center', justifyContent: 'center',
   padding: '18px 20px', borderBottom: `1px solid ${T.line}`, background: WHITE,
 };
-const checkoutGrid = { display: 'grid', maxWidth: 1280, margin: '0 auto', columnGap: 40, rowGap: 20 };
+const checkoutGrid = { display: 'grid', maxWidth: 1160, margin: '0 auto', rowGap: 20 };
 const formCol = { borderRight: `1px solid ${T.line}` };
-const summaryCol = { padding: '32px 40px', background: WHITE };
+const summaryCol = { minWidth: 0, padding: '32px 36px', background: '#fafafa' };
 const secureNote = { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14, fontSize: 12, color: T.soft };
 const stepTitle = { fontFamily: T.sans, fontWeight: 700, fontSize: 22, margin: 0, color: T.ink, lineHeight: 1.25 };
 const fieldGroupLabel = {
@@ -1141,11 +1179,11 @@ const fieldGroupLabel = {
 };
 // 16px+ text so iOS Safari doesn't zoom the page when a field is tapped.
 const bigInput = {
-  width: '100%', height: 58, padding: '0 18px', border: `1px solid ${T.line}`, background: WHITE,
-  fontFamily: T.sans, fontSize: 16, fontWeight: 400, color: T.ink, outline: 'none', boxSizing: 'border-box', borderRadius: 14,
+  width: '100%', height: 52, padding: '0 14px', border: `1px solid ${T.line}`, background: WHITE,
+  fontFamily: T.sans, fontSize: 16, fontWeight: 400, color: T.ink, boxSizing: 'border-box', borderRadius: 8,
 };
 const bigButton = {
-  ...S.btnFill, width: '100%', height: 60, borderRadius: 14, justifyContent: 'center',
+  ...S.btnFill, width: '100%', height: 56, borderRadius: 8, justifyContent: 'center',
   fontSize: 15, letterSpacing: 'normal', textTransform: 'none', fontWeight: 700,
 };
 const bigButtonSecondary = {
