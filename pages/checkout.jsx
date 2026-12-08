@@ -791,13 +791,6 @@ export default function CheckoutPage() {
           >
             {(step === 1 || singlePage) && (
               <section style={{ marginTop: 28 }}>
-                <div style={{ ...shipMethod, marginBottom: 20 }}>
-                  <div>
-                    <div style={{ fontWeight: 700 }}>{shippingCost === 0 ? 'Free standard shipping' : `Standard shipping · $${shippingCost.toFixed(2)}`}</div>
-                    <div style={{ fontSize: 12, color: T.soft, marginTop: 2 }}>Estimated delivery in 3–5 business days</div>
-                  </div>
-                  <strong>Order total ${grandTotal.toFixed(2)}</strong>
-                </div>
                 <div onBlur={handleIdentityBlur}>
                   <p style={fieldGroupLabel}>Shipping address</p>
                   <AddressFields value={shipping} onChange={setShipping} idPrefix="ship" inputStyle={bigInput} simplified />
@@ -1180,10 +1173,6 @@ const featuredReviewsWrap = { marginTop: 28, paddingTop: 24, borderTop: `1px sol
 const featuredReviewCard = { padding: 16, border: `1.5px solid ${T.line}`, borderRadius: 14, background: T.paper, marginTop: 12 };
 const carouselDots = { display: 'flex', justifyContent: 'center', gap: 6, marginTop: 10 };
 const carouselDot = { width: 6, height: 6, borderRadius: '50%' };
-const shipMethod = {
-  display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 16px',
-  border: `1.5px solid ${T.ink}`, borderRadius: 14, fontSize: 14,
-};
 const errorText = { color: '#a13d2b', fontSize: 13, marginTop: 16 };
 const qtyBtn = {
   width: 26, height: 26, border: `1px solid ${T.line}`, background: 'transparent',
