@@ -1097,6 +1097,11 @@ function SubscribersTab({ refreshKey }) {
 const ORDER_RANGES = [['today', 'Today', 1], ['yesterday', 'Yesterday', 1], ['7d', 'Last 7 days', 7], ['30d', 'Last 30 days', 30], ['all', 'All (45 days)', 45]];
 // Calendar day (YYYY-MM-DD) in the store's Pacific timezone — the same days
 // the order ledger and dashboard use — so "Today"/"Yesterday" match them.
+const orderDateTime = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Los_Angeles',
+  month: 'short', day: 'numeric', year: 'numeric',
+  hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+});
 const storeDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' });
 const storeDayOf = (t) => storeDay.format(new Date(t));
 const ORDER_STATUSES = [['open', 'Open'], ['unshipped', 'To ship'], ['shipped', 'Fulfilled'], ['refunded', 'Refunded'], ['cancelled', 'Cancelled'], ['archived', 'Archived'], ['every', 'Everything']];
@@ -1212,7 +1217,7 @@ function OrdersTab({ refreshKey }) {
     const lines = rows.map((o) => {
       const s = o.shipping || {};
       const { source, campaign } = attributionSource(o);
-      return [new Date(o.createdAt).toLocaleString(), o.orderNumber || '', o.id, orderState(o).label, customerName(o), o.email, s.phone, s.address, s.apt, s.city, s.state, s.zip,
+      return [orderDateTime.format(new Date(o.createdAt)), o.orderNumber || '', o.id, orderState(o).label, customerName(o), o.email, s.phone, s.address, s.apt, s.city, s.state, s.zip,
         (o.items || []).map((i) => `${i.name} x${i.quantity}`).join('; '), Number(o.amount || 0).toFixed(2), o.paymentMethod, source, campaign, o.carrier, o.trackingNumber];
     });
     downloadCsv(header, lines, 'orders');
@@ -1224,7 +1229,7 @@ function OrdersTab({ refreshKey }) {
     const lines = (orders || []).filter((o) => selected.includes(o.id)).map((o) => {
       const s = o.shipping || {};
       const items = o.items || [];
-      return [o.orderNumber || '', o.id, new Date(o.createdAt).toLocaleString(), customerName(o), o.email, s.phone, s.address, s.apt, s.city, s.state, s.zip,
+      return [o.orderNumber || '', o.id, orderDateTime.format(new Date(o.createdAt)), customerName(o), o.email, s.phone, s.address, s.apt, s.city, s.state, s.zip,
         items.map((i) => `${i.name} x${i.quantity || 1}`).join('; '), items.reduce((n, i) => n + Number(i.quantity || 1), 0)];
     });
     downloadCsv(header, lines, `selected-orders-${lines.length}`);
@@ -1297,7 +1302,7 @@ function OrdersTab({ refreshKey }) {
             </span>
             <button type="button" onClick={() => setOpenId(open ? null : o.id)} style={{ display: 'flex', flex: 1, minWidth: 0, gap: 12, alignItems: 'center', padding: '14px 0', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', flexWrap: 'wrap', fontSize: 14, color: T.ink }}>
               <span style={{ flex: '0 0 56px', fontWeight: 600 }}>{orderNo(o)}</span>
-              <span style={{ flex: '0 0 120px', color: T.soft }}>{new Date(o.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+              <span style={{ flex: '0 0 120px', color: T.soft }} title={new Date(o.createdAt).toUTCString()}>{orderDateTime.format(new Date(o.createdAt))}</span>
               <span style={{ flex: '1 1 180px', minWidth: 0 }}>
                 <span style={{ fontWeight: 600 }}>{customerName(o) || o.email || 'Customer'}</span>
                 <span style={{ color: T.soft }}> · {(o.items || []).map((i) => `${i.name} ×${i.quantity}`).join(', ')}</span>
