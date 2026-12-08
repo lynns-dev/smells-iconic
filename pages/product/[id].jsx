@@ -580,14 +580,7 @@ export default function ProductPage({ product: catalogProduct }) {
           {product.archived ? (
             <BringBackButton product={product} dark compact style={{ flexShrink: 0 }} />
           ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <div style={stickyQtyWrap}>
-                <button onClick={() => setQuantity((q) => Math.max(1, q - 1))} style={stickyQtyBtn} aria-label="Decrease quantity">−</button>
-                <span style={{ ...qtyValue, color: T.white }}>{quantity}</span>
-                <button onClick={() => setQuantity((q) => q + 1)} style={stickyQtyBtn} aria-label="Increase quantity">+</button>
-              </div>
-              <button onClick={handleAdd} style={stickyAddBtn}>Add to bag</button>
-            </div>
+            <button type="button" onClick={handleAdd} style={stickyAddBtn}>Add to bag</button>
           )}
         </div>
       </div>
@@ -720,14 +713,13 @@ const reelItem = { aspectRatio: '9/16', objectFit: 'cover', background: T.paper,
 const stickyBar = {
   position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 150,
   background: T.ink, borderTop: `1px solid ${T.ink}`, boxShadow: '0 -1px 0 rgba(0,0,0,0.6)',
-  padding: '14px 0',
+  padding: '9px 0',
 };
 const stickyBarInner = {
-  maxWidth: T.maxw, margin: '0 auto', padding: '0 40px',
-  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20,
+  maxWidth: T.maxw, margin: '0 auto', padding: '0 clamp(16px, 4vw, 40px)',
+  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
 };
-const stickyQtyWrap = { display: 'flex', alignItems: 'center', border: `1px solid ${T.dline}`, height: 40 };
-const stickyQtyBtn = { width: 32, height: '100%', border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 14, color: T.white };
 const stickyAddBtn = {
-  ...S.btnFill, background: T.white, color: T.ink, height: 40, padding: '0 22px',
+  ...S.btnFill, background: T.white, color: T.ink, minHeight: 52, padding: '0 18px',
+  flex: '0 0 clamp(132px, 45%, 260px)', justifyContent: 'center', whiteSpace: 'nowrap',
 };
