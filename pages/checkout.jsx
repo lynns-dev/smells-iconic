@@ -1,3 +1,4 @@
+import OnePageCheckout from '../components/OnePageCheckout';
 import { isPuertoRicoAddress, puertoRicoShippingAddressError } from '../lib/puertoRicoShipping';
 import { setCheckoutStep } from '../lib/checkoutStage';
 import StripeCheckoutButton from '../components/StripeCheckoutButton';
@@ -771,6 +772,90 @@ export default function CheckoutPage() {
   const totalsProps = { subtotal, discountTotal, codeDiscountAmount, appliedDiscount, shippingCost, addressEntered, grandTotal };
   const discountProps = { discountCode, setDiscountCode, discountMessage, setDiscountMessage, appliedDiscount, clearDiscount, handleApplyDiscount, canApplyDiscount };
   const otherWaysReady = appleAvailable || googleAvailable;
+
+  if (STRIPE_ONLY && singlePage) {
+    const oneInput = { ...bigInput, height: 52, padding: '0 13px', border: '1px solid #aaa', borderRadius: 6 };
+    const section = { marginTop: 24 };
+    const oneLabel = { fontSize: 14, margin: '16px 0 8px', fontWeight: 600, color: T.ink };
+    const separateBillingReady = addressComplete(billing) && Boolean(billing.name.trim());
+    const paymentReady = stripeDetailsReady && stripeReady && (sameBilling || separateBillingReady);
+    return (
+      <OnePageCheckout total={grandTotal} summary={<OrderSummaryPanel cart={cart} setQty={setQty} {...totalsProps} {...discountProps} />}>
+        <form onSubmit={(event) => {
+          if (!paymentReady || submitting) {
+            event.preventDefault();
+            return;
+          }
+          return handleStepSubmit(event);
+        }}>
+          <div ref={setExpressTarget} />
+          <section aria-labelledby="checkout-contact">
+            <h1 id="checkout-contact" style={stepTitle}>Contact</h1>
+            <input type="email" placeholder="Email" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)}
+              onBlur={handleIdentityBlur} style={{ ...oneInput, marginTop: 12 }} autoComplete="email" required />
+            <label style={checkboxLabel}>
+              <input type="checkbox" checked={newsletter} onChange={(e) => setNewsletter(e.target.checked)} />
+              Email me with news and offers
+            </label>
+            {String(shipping.phone || '').replace(/\D/g, '').length >= 10 && (
+              <>
+                <label style={checkboxLabel}>
+                  <input type="checkbox" checked={smsOptIn} onChange={(e) => setSmsOptIn(e.target.checked)} />
+                  Text me new drops and offers
+                </label>
+                <p style={{ margin: '6px 0 0 26px', fontSize: 11, lineHeight: 1.5, color: T.soft }}>{SMS_CONSENT_TEXT}</p>
+              </>
+            )}
+          </section>
+          <section style={section} aria-labelledby="checkout-delivery">
+            <h2 id="checkout-delivery" style={stepTitle}>Delivery</h2>
+            <label htmlFor="checkout-country" style={{ display: 'block', ...oneLabel }}>Country/Region</label>
+            <select id="checkout-country" aria-label="Country/Region" defaultValue="United States" style={{ ...oneInput, marginBottom: 8 }}>
+              <option>United States</option>
+            </select>
+            <div onBlur={handleIdentityBlur}>
+              <AddressFields value={shipping} onChange={setShipping} idPrefix="ship" inputStyle={oneInput} simplified allowPuertoRico />
+            </div>
+            {shippingAddressError && shipping.zip.length >= 5 && shipping.state && <p role="alert">{shippingAddressError}</p>}
+            <h3 style={oneLabel}>Shipping method</h3>
+            {puertoRico && <p style={{ color: T.soft, fontSize: 13, marginBottom: 10 }}>Delivery to Puerto Rico takes longer than mainland delivery. Mainland delivery estimates and holiday deadlines do not apply.</p>}
+            <div style={{ border: '1px solid #b8b8b8', borderRadius: 6, padding: '13px 12px', background: '#fafafa', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              {addressEntered ? <><span>{puertoRico ? 'Standard shipping to Puerto Rico' : 'Standard shipping'}</span><strong>{shippingCost === 0 ? 'Free' : `${shippingCost.toFixed(2)}`}</strong></> : <span>Enter your shipping address to see available shipping methods.</span>}
+            </div>
+          </section>
+
+          <section style={section} aria-labelledby="checkout-payment">
+            <h2 id="checkout-payment" style={stepTitle}>Payment</h2>
+            <p style={{ fontSize: 14, color: T.soft, margin: '5px 0 12px' }}>All transactions are secure and encrypted.</p>
+            {stripeDetailsReady && expressTarget ? <StripeCheckoutButton
+              submitRef={stripeSubmitRef} onReady={setStripeReady} onBusy={setSubmitting} disabled={submitting} onError={setError}
+              expressTarget={expressTarget} onExpressConfirm={() => { saveContact(); trackCart('address'); }}
+              getBillingAddress={() => sameBilling ? shipping : separateBillingReady ? billing : null}
+              getPayload={() => ({ amount: grandTotal, items: cart, email, shipping,
+                 discountCode: appliedDiscount?.code || '', freeShipping: shippingCost === 0, shippingProtection: 0,
+                eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />
+              : <div style={{ border: '1px solid #b8b8b8', borderRadius: 6, padding: 13, background: '#fafafa' }}>
+                <strong>Credit or debit card</strong><p style={{ color: T.soft, margin: '5px 0 0', fontSize: 13 }}>Enter your email and delivery address to load secure payment and available wallets.</p>
+              </div>}
+            <h3 style={oneLabel}>Billing address</h3>
+            <label style={{ ...checkboxLabel, marginTop: 0 }}>
+              <input type="checkbox" checked={sameBilling} onChange={(e) => setSameBilling(e.target.checked)} />
+              Use shipping address as billing address
+            </label>
+            {!sameBilling && <div style={{ marginTop: 12 }}>
+              <AddressFields value={billing} onChange={setBilling} idPrefix="bill" inputStyle={oneInput} simplified allowPuertoRico />
+            </div>}
+          </section>
+          {error && <p role="alert" ref={errorRef} style={errorText}>{error}</p>}
+          <button type="submit" disabled={submitting || !paymentReady}
+            style={{ ...bigButton, height: 54, borderRadius: 6, marginTop: 22, opacity: submitting || !paymentReady ? 0.6 : 1 }}>
+            {submitting ? 'Processing…' : 'Pay now'}
+          </button>
+        </form>
+      </OnePageCheckout>
+    );
+  }
+
 
   return (
     <div>
