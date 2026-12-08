@@ -820,7 +820,7 @@ export default function CheckoutPage() {
             <h3 style={oneLabel}>Shipping method</h3>
             {puertoRico && <p style={{ color: T.soft, fontSize: 13, marginBottom: 10 }}>Delivery to Puerto Rico takes longer than mainland delivery. Mainland delivery estimates and holiday deadlines do not apply.</p>}
             <div style={{ border: '1px solid #b8b8b8', borderRadius: 6, padding: '13px 12px', background: '#fafafa', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-              {addressEntered ? <><span>{puertoRico ? 'Standard shipping to Puerto Rico' : 'Standard shipping'}</span><strong>{shippingCost === 0 ? 'Free' : `${shippingCost.toFixed(2)}`}</strong></> : <span>Enter your shipping address to see available shipping methods.</span>}
+              {addressEntered ? <><span>{puertoRico ? 'Standard shipping to Puerto Rico' : 'Standard shipping'}</span><strong>{shippingCost === 0 ? 'Free' : `$${shippingCost.toFixed(2)}`}</strong></> : <span>Enter your shipping address to see available shipping methods.</span>}
             </div>
           </section>
 
@@ -938,7 +938,7 @@ export default function CheckoutPage() {
                   {puertoRico && <p style={{ color: T.soft, fontSize: 13, marginBottom: 10 }}>Delivery to Puerto Rico takes longer than mainland delivery. Mainland arrival estimates and holiday deadlines do not apply.</p>}
                   <div className="shipping-method">
                     <span>{puertoRico ? 'Standard shipping to Puerto Rico' : 'Standard shipping'}</span>
-                    <strong>{shippingCost === 0 ? 'Free' : `${shippingCost.toFixed(2)}`}</strong>
+                    <strong>{shippingCost === 0 ? 'Free' : `$${shippingCost.toFixed(2)}`}</strong>
                   </div>
                 </div>
 
