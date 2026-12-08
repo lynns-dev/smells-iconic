@@ -18,6 +18,8 @@
 // back to revealing plain City/State inputs, so checkout still completes
 // if this route returns nothing at all.
 
+import { isPuertoRicoZip, isPuertoRicoRegion } from '../../lib/puertoRicoShipping';
+
 const US_STATE_CODES = new Set([
   'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA',
   'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK',
@@ -31,25 +33,28 @@ function clean(str) {
 // Only hand back a state the checkout's own <select> can actually hold —
 // a full state name ("Texas") would silently fail to select an option.
 function normalizeState(raw) {
+  if (isPuertoRicoRegion(raw)) return 'PR';
   const value = clean(raw).toUpperCase().replace(/^US-/, '');
   return US_STATE_CODES.has(value) ? value : '';
 }
 
 async function fromZippopotam(zip) {
-  const res = await fetch(`https://api.zippopotam.us/us/${zip}`);
+  const country = isPuertoRicoZip(zip) ? 'pr' : 'us';
+  const res = await fetch(`https://api.zippopotam.us/${country}/${zip}`);
   if (!res.ok) return null;
   const data = await res.json();
   const place = (data?.places || [])[0];
   if (!place) return null;
   const city = clean(place['place name']);
-  const state = normalizeState(place['state abbreviation'] || place.state);
+  const state = country === 'pr' && String(data['country abbreviation'] || '').toUpperCase() === 'PR'
+    ? 'PR' : normalizeState(place['state abbreviation'] || place.state);
   return city && state ? { city, state } : null;
 }
 
 async function fromMapbox(zip) {
   const token = process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN;
   if (!token) return null;
-  const params = new URLSearchParams({ access_token: token, country: 'US', types: 'postcode', limit: '1' });
+  const params = new URLSearchParams({ access_token: token, country: isPuertoRicoZip(zip) ? 'PR' : 'US', types: 'postcode', limit: '1' });
   const res = await fetch(`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(zip)}.json?${params}`);
   if (!res.ok) return null;
   const data = await res.json();
@@ -58,7 +63,8 @@ async function fromMapbox(zip) {
   const context = feature.context || [];
   const city = clean(context.find((c) => c.id?.startsWith('place.'))?.text);
   const region = context.find((c) => c.id?.startsWith('region.'));
-  const state = normalizeState(region?.short_code || region?.text);
+  const country = context.find((c) => c.id?.startsWith('country.'));
+  const state = String(country?.short_code || '').toUpperCase() === 'PR' ? 'PR' : normalizeState(region?.short_code || region?.text);
   return city && state ? { city, state } : null;
 }
 
@@ -69,7 +75,7 @@ export default async function handler(req, res) {
   for (const lookup of [fromZippopotam, fromMapbox]) {
     try {
       const match = await lookup(zip);
-      if (match) {
+      if (match && (match.state === 'PR') === isPuertoRicoZip(zip)) {
         // Safe to cache hard: ZIP-to-city mappings effectively never move.
         res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800');
         return res.status(200).json(match);

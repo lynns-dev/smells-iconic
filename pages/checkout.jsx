@@ -1,3 +1,4 @@
+import { isPuertoRicoAddress, puertoRicoShippingAddressError } from '../lib/puertoRicoShipping';
 import { setCheckoutStep } from '../lib/checkoutStage';
 import StripeCheckoutButton from '../components/StripeCheckoutButton';
 import { CHECKOUT_WINNER } from '../lib/checkoutExperimentConfig';
@@ -431,7 +432,9 @@ export default function CheckoutPage() {
   }, [hydrated]);
 
   const addressEntered = addressComplete(shipping);
-  const stripeDetailsReady = addressEntered && EMAIL_RE.test(email.trim()) && Boolean(shipping.name.trim());
+  const puertoRico = isPuertoRicoAddress(shipping);
+  const shippingAddressError = puertoRicoShippingAddressError(shipping);
+  const stripeDetailsReady = !shippingAddressError && addressEntered && EMAIL_RE.test(email.trim()) && Boolean(shipping.name.trim());
   // Use the same pre-discount subtotal as the server quote.
   const shippingCost = shippingFor(total);
   const grandTotal = discountedTotal + shippingCost;
@@ -842,12 +845,14 @@ export default function CheckoutPage() {
                   <p style={fieldGroupLabel}>Country/region</p>
                   <div className="shipping-method" style={{ marginBottom: 16 }}><span>United States</span></div>
                   <p style={fieldGroupLabel}>Shipping address</p>
-                  <AddressFields value={shipping} onChange={setShipping} idPrefix="ship" inputStyle={bigInput} simplified />
+                  <AddressFields value={shipping} onChange={setShipping} idPrefix="ship" inputStyle={bigInput} simplified allowPuertoRico />
+                  {shippingAddressError && shipping.zip.length >= 5 && shipping.state && <p role="alert">{shippingAddressError}</p>}
                 </div>
                 <div style={{ marginTop: 22 }}>
                   <p style={fieldGroupLabel}>Shipping method</p>
+                  {puertoRico && <p style={{ color: T.soft, fontSize: 13, marginBottom: 10 }}>Delivery to Puerto Rico takes longer than mainland delivery. Mainland arrival estimates and holiday deadlines do not apply.</p>}
                   <div className="shipping-method">
-                    <span>Standard shipping</span>
+                    <span>{puertoRico ? 'Standard shipping to Puerto Rico' : 'Standard shipping'}</span>
                     <strong>{shippingCost === 0 ? 'Free' : `${shippingCost.toFixed(2)}`}</strong>
                   </div>
                 </div>
@@ -1002,7 +1007,7 @@ export default function CheckoutPage() {
                     </label>
                   )}
                   {STRIPE_ONLY && !sameBilling ? (
-                    <AddressFields value={billing} onChange={setBilling} idPrefix="bill" inputStyle={bigInput} simplified />
+                    <AddressFields value={billing} onChange={setBilling} idPrefix="bill" inputStyle={bigInput} simplified allowPuertoRico />
                   ) : <div style={billingRecap}>
                     <CheckIcon style={{ color: T.ink, flexShrink: 0, marginTop: 3 }} />
                     <div>
@@ -1066,7 +1071,7 @@ export default function CheckoutPage() {
       <div style={reassuranceWrap}>
         <div className="reassurance-grid" style={reassuranceGrid}>
           {[
-            [ShipIcon, 'Fast shipping', 'Ships within 1 business day.'],
+            [ShipIcon, puertoRico ? 'Puerto Rico delivery' : 'Fast shipping', puertoRico ? 'Allow extra transit time.' : 'Ships within 1 business day.'],
             [ReturnIcon, '45-day guarantee', 'Full refund within 45 days, even if opened. Free returns.'],
             [LockIcon, 'Secure checkout', `Payments encrypted and processed by ${STRIPE_ONLY ? 'Stripe' : SQUARE_ENABLED ? 'Square' : 'Intuit'}.`],
             [LeafIcon, 'Vegan & cruelty-free', 'Every formula, always.'],
