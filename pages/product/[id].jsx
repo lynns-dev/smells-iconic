@@ -187,7 +187,7 @@ export default function ProductPage({ product: catalogProduct }) {
   if (product.id === 'babygirl' && babygirlVariant === 'landing') return <BabygirlLanding product={product} cart={c} quantity={quantity} setQuantity={setQuantity} onAdd={handleAdd} upsell={upsell} upsellInBag={upsellInBag} upsellDiscounted={upsellDiscounted} trio={trio} onAddTrio={handleAddTrio} reviewData={reviewData} reviewForm={reviewForm} setReviewForm={setReviewForm} onReviewSubmit={handleReviewSubmit} reviewSubmitting={reviewSubmitting} reviewError={reviewError} reviewSubmitted={reviewSubmitted} ingredients={INGREDIENTS} />;
 
   return (
-    <div style={{ paddingBottom: 76 }}>
+    <div>
       <Head>
         <title key="title">{`${product.name} — Smells Iconic`}</title>
       </Head>
@@ -330,7 +330,7 @@ export default function ProductPage({ product: catalogProduct }) {
                   <span style={qtyValue}>{quantity}</span>
                   <button onClick={() => setQuantity((q) => q + 1)} style={qtyBtn} aria-label="Increase quantity">+</button>
                 </div>
-                <button style={{ ...S.btnFill, flex: 1, justifyContent: 'center' }} onClick={handleAdd}>Add to bag</button>
+                <button type="button" className="pdp-add" style={{ ...S.btnFill, justifyContent: 'center' }} onClick={handleAdd}>Add to bag</button>
               </div>
             )}
 
@@ -570,21 +570,6 @@ export default function ProductPage({ product: catalogProduct }) {
 
       <CartDrawer {...c} onClose={() => c.setOpen(false)} />
 
-      {/* Floating add-to-cart bar */}
-      <div style={stickyBar}>
-        <div style={stickyBarInner}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontFamily: T.display, fontWeight: 300, fontSize: 18, color: T.white, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{product.name}</div>
-            <div style={{ fontSize: 13, color: 'rgba(251,245,241,0.7)', marginTop: 2 }}>${unitPrice}</div>
-          </div>
-          {product.archived ? (
-            <BringBackButton product={product} dark compact style={{ flexShrink: 0 }} />
-          ) : (
-            <button type="button" onClick={handleAdd} style={stickyAddBtn}>Add to bag</button>
-          )}
-        </div>
-      </div>
-
       <style jsx>{`
         @media (max-width: 760px) {
           .ugc-grid { grid-template-columns: none !important; grid-auto-flow: column; grid-auto-columns: 72%; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px !important; }
@@ -592,6 +577,10 @@ export default function ProductPage({ product: catalogProduct }) {
         }
         @media (max-width: 640px) {
           .narrative-features { grid-template-columns: 1fr !important; gap: 16px !important; }
+        }
+        .pdp-add { flex: 1; }
+        @media (max-width: 760px) {
+          .pdp-add { flex: 0 0 100%; width: 100%; min-height: 52px; }
         }
         .pdp-grid { grid-template-columns: 1fr 1fr; }
         .related-grid { grid-template-columns: repeat(4, 1fr); }
@@ -709,17 +698,3 @@ const relatedText = { padding: '16px 20px 40px' };
 
 const reelTrack = { display: 'flex', gap: 20, overflowX: 'auto', marginTop: 44, paddingBottom: 6 };
 const reelItem = { aspectRatio: '9/16', objectFit: 'cover', background: T.paper, border: `1px solid ${T.line}`, minWidth: 0, borderRadius: 10 };
-
-const stickyBar = {
-  position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 150,
-  background: T.ink, borderTop: `1px solid ${T.ink}`, boxShadow: '0 -1px 0 rgba(0,0,0,0.6)',
-  padding: '9px 0',
-};
-const stickyBarInner = {
-  maxWidth: T.maxw, margin: '0 auto', padding: '0 clamp(16px, 4vw, 40px)',
-  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-};
-const stickyAddBtn = {
-  ...S.btnFill, background: T.white, color: T.ink, minHeight: 52, padding: '0 18px',
-  flex: '0 0 clamp(132px, 45%, 260px)', justifyContent: 'center', whiteSpace: 'nowrap',
-};
