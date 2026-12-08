@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import { T } from '../lib/theme';
 
 export default function OnePageCheckout({ summary, total, children }) {
   const [open, setOpen] = React.useState(false);
@@ -33,7 +34,7 @@ export default function OnePageCheckout({ summary, total, children }) {
         .one-checkout { --checkout-line: #d9d9d9; --checkout-text: #161616; color: var(--checkout-text); background: #fff; font: 15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; min-height: 100vh; }
         .one-checkout-header { height: 82px; display: flex; justify-content: space-between; align-items: center; padding: 0 max(24px, calc((100% - 1040px)/2)); border-bottom: 1px solid var(--checkout-line); }
         .one-checkout-header :global(a) { color: inherit; text-decoration: none; }
-        .one-checkout-wordmark { font: 26px Georgia, serif; }
+        .one-checkout-wordmark { font-family: ${T.display}; font-size: 26px; color: ${T.ink}; }
         .one-checkout-header :global(.one-checkout-bag) { color: inherit; display: flex; padding: 8px; }
         .one-checkout-grid { min-height: calc(100vh - 82px); display: grid; grid-template-columns: 1.12fr 1fr; grid-template-areas: "form summary"; }
         .one-checkout-form { grid-area: form; min-width: 0; box-sizing: border-box; justify-self: end; width: min(100%, 620px); padding: 36px clamp(24px, 4vw, 46px) 38px; }
