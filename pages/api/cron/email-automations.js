@@ -177,7 +177,7 @@ async function runAddToCart(flow, subscribers, settings) {
     if (sub.status !== 'subscribed' || !sub.cartUpdatedAt || !(sub.cartItems || []).length) continue;
     const state = sub.automationState?.add_to_cart || { step: 0 };
     if (state.step >= flow.steps.length) continue;
-    if (now - sub.cartUpdatedAt > CART_FLOW_MAX_AGE_MS) continue;
+    if (sub.cartUpdatedAt < (flow.recoveryStartedAt || 0) || now - sub.cartUpdatedAt > CART_FLOW_MAX_AGE_MS) continue;
 
     const step = flow.steps[state.step];
     if (now < cartStepDueAt(flow, state, sub.cartUpdatedAt)) continue;

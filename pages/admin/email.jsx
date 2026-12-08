@@ -1214,7 +1214,7 @@ function LegacyAbandonedCheckout({ perf }) {
         <span style={{ fontSize: 12, color: T.soft }}>{data?.enabled === false ? 'Off — CRON_SECRET or RESEND_API_KEY missing' : 'On'}</span>
       </div>
       <p style={{ fontSize: 12, color: T.soft, marginBottom: 16 }}>
-        Sent about 10 minutes after someone with marketing consent leaves checkout without ordering (checkouts up to 3 hours old, at most one a day per person). Runs on its own schedule, so it isn&rsquo;t edited here. Test it or send it by hand from the main admin&rsquo;s Subscribers and Visitors tabs.
+        Three emails for shoppers who opted in and left checkout without ordering: about 30 minutes, 24 hours, and 48 hours after checkout activity. Purchases stop follow-ups. The steps run on their own schedule.
       </p>
       {data?.error && <p style={{ fontSize: 13, color: T.soft }}>{data.error}</p>}
       {data && !data.error && (

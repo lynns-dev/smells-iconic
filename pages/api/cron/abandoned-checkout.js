@@ -1,4 +1,4 @@
-// Every minute (vercel.json): emails shoppers who left checkout ~10 minutes
+// Every minute (vercel.json): emails shoppers who left checkout ~30 minutes
 // ago without ordering. All the rules live in lib/abandonedCheckout.js.
 //
 // Guarded by CRON_SECRET — Vercel Cron sends `Authorization: Bearer
