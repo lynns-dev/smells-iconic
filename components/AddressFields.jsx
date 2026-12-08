@@ -1,4 +1,5 @@
 import React from 'react';
+import { isPuertoRicoZip } from '../lib/puertoRicoShipping';
 import { T } from '../lib/theme';
 import { fetchAddressSuggestions } from '../lib/addressAutocomplete';
 
@@ -44,8 +45,18 @@ export default function AddressFields({
   value, onChange, idPrefix, inputStyle,
   rowClass2 = 'row-2', rowClass3 = 'row-3',
   simplified = false,
+  allowPuertoRico = false,
 }) {
-  const set = (field) => (e) => onChange({ ...value, [field]: e.target.value });
+  const latestValue = React.useRef(value);
+  latestValue.current = value;
+  const set = (field) => (e) => {
+    if (field === 'city' || field === 'state') {
+      zipRequestRef.current++;
+      if (zipStatus === 'loading') setZipStatus('idle');
+    }
+    onChange({ ...value, [field]: e.target.value });
+  };
+  const states = allowPuertoRico ? [...US_STATES, 'PR'] : US_STATES;
   const section = idPrefix === 'bill' ? 'billing' : 'shipping';
 
   const [suggestions, setSuggestions] = React.useState([]);
@@ -85,6 +96,7 @@ export default function AddressFields({
   };
 
   const handleSelect = (suggestion) => {
+    zipRequestRef.current++;
     onChange({
       ...value,
       address: suggestion.address,
@@ -103,6 +115,7 @@ export default function AddressFields({
     // the previous ZIP can never ride along with the new one.
     onChange({ ...value, zip, city: '', state: '' });
 
+    const requestId = ++zipRequestRef.current;
     if (zip.length !== 5) {
       setZipStatus('idle');
       return;
@@ -110,19 +123,18 @@ export default function AddressFields({
 
     // Guards against an earlier, slower lookup landing after a later one
     // and overwriting the newer ZIP's city/state.
-    const requestId = zipRequestRef.current + 1;
-    zipRequestRef.current = requestId;
     setZipStatus('loading');
     try {
       const res = await fetch(`/api/zip-lookup?zip=${zip}`);
       if (zipRequestRef.current !== requestId) return;
       if (!res.ok) throw new Error('lookup failed');
       const { city, state } = await res.json();
-      if (!city || !state) throw new Error('incomplete');
-      onChange({ ...value, zip, city, state });
+      if (!city || !state || (!allowPuertoRico && state === 'PR')) throw new Error('incomplete');
+      onChange({ ...latestValue.current, zip, city, state });
       setZipStatus('resolved');
     } catch {
       if (zipRequestRef.current !== requestId) return;
+      if (allowPuertoRico && isPuertoRicoZip(zip)) onChange({ ...latestValue.current, zip, state: 'PR' });
       setZipStatus('failed');
       setShowCityState(true);
     }
@@ -198,7 +210,7 @@ export default function AddressFields({
             <input placeholder="City" value={value.city} onChange={set('city')} style={inputStyle} autoComplete={`${section} address-level2`} required />
             <select value={value.state} onChange={set('state')} style={inputStyle} autoComplete={`${section} address-level1`} required>
               <option value="">State</option>
-              {US_STATES.map((s) => <option key={s} value={s}>{s}</option>)}
+              {states.map((s) => <option key={s} value={s}>{s === 'PR' ? 'Puerto Rico' : s}</option>)}
             </select>
           </div>
         )}
@@ -248,7 +260,7 @@ export default function AddressFields({
         <input placeholder="City" value={value.city} onChange={set('city')} style={inputStyle} autoComplete={`${section} address-level2`} required />
         <select value={value.state} onChange={set('state')} style={inputStyle} autoComplete={`${section} address-level1`} required>
           <option value="">State</option>
-          {US_STATES.map((s) => <option key={s} value={s}>{s}</option>)}
+          {states.map((s) => <option key={s} value={s}>{s === 'PR' ? 'Puerto Rico' : s}</option>)}
         </select>
         <input placeholder="ZIP code" value={value.zip} onChange={set('zip')} style={inputStyle} autoComplete={`${section} postal-code`} required />
       </div>
