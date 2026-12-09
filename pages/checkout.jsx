@@ -269,6 +269,11 @@ function ReviewsCarousel({ reviews }) {
 }
 
 export default function CheckoutPage() {
+  const walletBoot = React.useMemo(() => {
+    let settle;
+    const mounted = new Promise(resolve => { settle = resolve; });
+    return { mounted, settle };
+  }, []);
   const router = useRouter();
   const { cart, total, hydrated, clear, setQty, appliedDiscount, applyDiscount, clearDiscount: clearCartDiscount, canApplyDiscount, codeDiscountAmount, discountedTotal } = useCart();
 
@@ -791,7 +796,7 @@ export default function CheckoutPage() {
           return handleStepSubmit(event);
         }}>
           <ExpressStripeCheckout amount={grandTotal} items={cart} discountCode={appliedDiscount?.code || ''}
-            freeShipping={shippingCost === 0} disabled={submitting} onBusy={setSubmitting}
+            freeShipping={shippingCost === 0} disabled={submitting} onBusy={setSubmitting} onSettled={walletBoot.settle}
             getContext={() => ({ eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />
           <section aria-labelledby="checkout-contact">
             <h1 id="checkout-contact" style={stepTitle}>Contact</h1>
@@ -831,7 +836,7 @@ export default function CheckoutPage() {
           <section style={section} aria-labelledby="checkout-payment">
             <h2 id="checkout-payment" style={stepTitle}>Payment</h2>
             <p style={{ fontSize: 14, color: T.soft, margin: '5px 0 12px' }}>All transactions are secure and encrypted.</p>
-            <DeferredStripePayment
+            <DeferredStripePayment walletMounted={walletBoot.mounted}
               submitRef={stripeSubmitRef} onReady={setStripeReady} onBusy={setSubmitting} disabled={submitting} onError={setError}
               getBillingAddress={() => sameBilling ? shipping : separateBillingReady ? billing : null}
               getPayload={() => ({ amount: grandTotal, items: cart, email, shipping,
