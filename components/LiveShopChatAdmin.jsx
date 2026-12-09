@@ -7,6 +7,15 @@ const primary={...b,background:shopChat.color,color:'#fff',borderColor:shopChat.
 const box={border:'1px solid #e3dcd7',borderRadius:12,padding:12,minWidth:0,background:'#fff'};
 const modeName={auto:'Shop Bestie',waiting:'Wants team',team:'Shop team'};
 
+function VisitorContext({city,page,online=true}) {
+  const muted={fontSize:11,marginTop:3,color:'#645b56',overflowWrap:'anywhere'};
+  return <div style={muted}>
+    <span>{city || 'Location unavailable'}{city ? ' (approx.)' : ''}</span>
+    <span> · </span>
+    <span><strong>{online?'On':'Last on'}:</strong> {page || 'Page unavailable'}</span>
+  </div>;
+}
+
 export default function LiveShopChatAdmin(){
   const [data,setData]=React.useState(null),[id,setId]=React.useState(''),[draft,setDraft]=React.useState('');
   const [busy,setBusy]=React.useState(false),[error,setError]=React.useState('');
@@ -87,14 +96,14 @@ export default function LiveShopChatAdmin(){
           <div style={{maxHeight:512,overflowY:'auto',display:'grid',gap:6,marginTop:8}}>
             {data.visitors.map(v=><button key={v.id} type="button" aria-pressed={v.id===id} onClick={()=>choose(v.id)} style={{...b,textAlign:'left',background:v.id===id?'#f5ede8':'#fff',width:'100%'}}>
               <div><strong>Shopper {v.id.slice(-5).toUpperCase()}</strong> · {v.online?'Online':'Away'} · {modeName[v.mode]}</div>
-              <div style={{fontSize:11,marginTop:3,color:'#645b56'}}>{v.location || 'Location unavailable'}{v.location ? ' · approximate' : ''}</div>
-              <div style={{fontSize:11,marginTop:4,color:'#645b56',overflowWrap:'anywhere'}}>{v.page || '/'}{v.last ? ' · '+v.last.text.slice(0,85) : ''}</div>
+              <VisitorContext city={v.location} page={v.pageLabel} online={v.online}/>
+              {v.last && <div style={{fontSize:11,marginTop:4,color:'#645b56',overflowWrap:'anywhere'}}>{v.last.text.slice(0,85)}</div>}
             </button>)}
           </div>
           {data.enabled && other.length>0 && <div aria-label="Online without chat connection" style={{marginTop:12}}>
             <strong>{other.length} online without chat</strong>
             <p style={{fontSize:11,color:'#645b56',margin:'4px 0 8px'}}>These visitors are in the store’s Live view but haven’t connected to chat, often because they opened the page before it was added. They can receive messages after the chat loads.</p>
-            {other.map(v=><div key={v.key} style={{fontSize:12,margin:'5px 0'}}>Shopper {v.key.slice(-5).toUpperCase()} · {v.location || 'Location unavailable'}</div>)}
+            {other.map(v=><div key={v.key} style={{fontSize:12,margin:'7px 0'}}>Shopper {v.key.slice(-5).toUpperCase()}<VisitorContext city={v.location} page={v.pageLabel}/></div>)}
           </div>}
         </aside>
         <div style={box}>
@@ -102,7 +111,7 @@ export default function LiveShopChatAdmin(){
           {selected && <>
             <div style={{display:'flex',gap:5,justifyContent:'space-between',alignItems:'center',flexWrap:'wrap'}}>
               <div><strong>{modeName[selected.mode]} · {selected.online?'Shopper online':'Shopper away'}</strong>
-                <div style={{fontSize:11,color:'#645b56',marginTop:4}}>{selected.location || 'Location unavailable'}{selected.location?' · approximate':''}</div>
+                <VisitorContext city={selected.location} page={selected.pageLabel} online={selected.online}/>
               </div>
               <div style={{display:'flex',gap:5}}>
                 {selected.mode!=='team' && <button style={primary} type="button" disabled={busy || !data.enabled} onClick={()=>mutate('take')}>Take over</button>}

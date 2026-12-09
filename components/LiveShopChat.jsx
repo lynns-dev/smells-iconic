@@ -23,7 +23,8 @@ export function LiveShopChatMessages({messages=[], own}) {
   </div>;
 }
 export default function LiveShopChat() {
-  const {pathname}=useRouter();
+  const {pathname,asPath}=useRouter();
+  const visiblePath=asPath?.split(/[?#]/,1)[0];
   const allowed=!/^\/(?:admin|api|success|birthday)(?:\/|$|[^/]*)/.test(pathname) && pathname!=='/404' && pathname!=='/500';
   const [enabled,setEnabled]=React.useState(false),[open,setOpen]=React.useState(false),[ready,setReady]=React.useState(false);
   const [room,setRoom]=React.useState(null),[draft,setDraft]=React.useState(''),[error,setError]=React.useState('');
@@ -83,7 +84,7 @@ export default function LiveShopChat() {
       for(const e of ['pointerdown','keydown','scroll'])window.removeEventListener(e,touched);
       document.removeEventListener('visibilitychange',ping);
     };
-  },[enabled,allowed,pathname,open,send]);
+  },[enabled,allowed,pathname,visiblePath,open,send]);
 
   React.useEffect(()=>{
     const latest=room?.messages?.at(-1);
@@ -140,7 +141,7 @@ export default function LiveShopChat() {
         <button type="submit" style={button} disabled={!ready || busy || !draft.trim()}>Send</button>
       </form>
       <div style={{display:'flex',alignItems:'center',gap:6,justifyContent:'space-between',padding:'2px 9px 8px'}}>
-        <small style={{fontSize:10,color:'#685a54'}}>Chat is retained for up to 48 hours after activity. No personal or payment details, please.</small>
+        <small style={{fontSize:10,color:'#685a54'}}>For order help, share your order number and checkout email. Don’t share card details or passwords. Chats expire after 48 hours of inactivity.</small>
         {room?.mode==='auto' && <button type="button" onClick={ask} disabled={!ready || busy} style={{...pill,padding:'4px 7px',fontSize:10,whiteSpace:'nowrap'}}>Talk to a person</button>}
       </div>
     </section>}

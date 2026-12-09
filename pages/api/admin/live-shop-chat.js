@@ -1,6 +1,8 @@
 import { SESSION_COOKIE, verifySession } from '../../../lib/adminAuth';
 import { cleanText, configured, enable, idPattern, inbox, isEnabled, minimalHeaders, msg, mutate, presenceKey, roomIdPattern, validOrigin } from '../../../lib/liveShopChat';
 import { getLiveVisitors } from './live';
+import { chatPageLabel } from '../../../lib/liveShopChatPage';
+const addPageLabel=room=>room && ({...room,pageLabel:chatPageLabel(room.page)});
 export const config={api:{bodyParser:{sizeLimit:'4kb'}}};
 export default async function handler(req,res) {
   minimalHeaders(res);
@@ -26,11 +28,11 @@ export default async function handler(req,res) {
             const city=typeof v.city==='string'?v.city.slice(0,65):'';
             const country=/^[A-Z]{2}$/.test(v.country||'') && v.country!=='XX'?v.country:'';
             const location=[city,country].filter(Boolean).join(', ');
-            return [{key,location}];
+            return [{key,location,pageLabel:chatPageLabel(v.path)}];
           }).slice(0,50);
         }catch{presenceUnavailable=true;}
       }
-      return res.json({enabled,...data,otherOnline,presenceUnavailable});
+      return res.json({enabled,...data,visitors:data.visitors.map(addPageLabel),selected:addPageLabel(data.selected),otherOnline,presenceUnavailable});
     }
     const {action,room,text,messageId,enabled}=req.body || {};
     if(action==='set-enabled' && typeof enabled==='boolean'){await enable(enabled);return res.json({enabled});}
@@ -44,6 +46,6 @@ export default async function handler(req,res) {
         : {kind:'resume',resumed:msg('notice','Shop Bestie is back to help with product and shipping questions.')};
     const result=await mutate(room,op);
     if(!result)return res.status(404).json({error:'This conversation has expired.'});
-    return res.json({selected:result});
+    return res.json({selected:addPageLabel(result)});
   } catch {return res.status(503).json({error:'Live Chat is temporarily unavailable.'});}
 }
