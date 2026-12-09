@@ -6,14 +6,16 @@ export default function StripeReturn() {
   const [message, setMessage] = React.useState('Confirming your payment…');
   React.useEffect(() => {
     if (!router.isReady) return;
-    let cancelled = false; let timer; let attempts = 0;
+    let cancelled = false; let timer; let attempts = 0; let pending = false;
     async function check() {
       try { const response = await fetch(`/api/stripe/status?session_id=${encodeURIComponent(router.query.session_id || '')}`); const data = await response.json(); if (cancelled) return;
         if (response.ok && data.purchase) { sessionStorage.setItem('si-purchase', JSON.stringify(data.purchase)); clearCheckoutProgress(); router.replace('/success'); return; }
-        setMessage('We are confirming your payment. Please wait; do not pay again.');
-      } catch { if (!cancelled) setMessage('We are confirming your payment. Please do not pay again.'); }
+        if (response.ok && data.state === 'not_paid') { setMessage('Your payment did not go through. You can return to checkout to try again.'); return; }
+        if (response.ok) pending = data.state === 'pending';
+        setMessage(pending ? 'Your payment is processing. Please do not pay again.' : 'We are confirming your payment. Please wait; do not pay again.');
+      } catch { if (!cancelled && !pending) setMessage('We are confirming your payment. Please do not pay again.'); }
       if (!cancelled && ++attempts < 12) timer = setTimeout(check, 5000);
-      else if (!cancelled) setMessage('Confirmation is taking longer than usual. Please contact customer support before trying another payment.');
+      else if (!cancelled && !pending) setMessage('Confirmation is taking longer than usual. Please contact customer support before trying another payment.');
     }
     check(); return () => { cancelled = true; clearTimeout(timer); };
   }, [router.isReady, router.query.session_id]);
