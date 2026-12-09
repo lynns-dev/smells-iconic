@@ -40,7 +40,7 @@ async function kv(command) {
   return data.result;
 }
 
-async function getLiveVisitors() {
+export async function getLiveVisitors() {
   const keys = (await kv(['KEYS', 'visitor:*'])) || [];
   const empty = { count: 0, byStage: {}, byCountry: {}, visitors: [] };
   if (keys.length === 0) return empty;

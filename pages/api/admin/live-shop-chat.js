@@ -1,5 +1,6 @@
 import { SESSION_COOKIE, verifySession } from '../../../lib/adminAuth';
-import { cleanText, configured, enable, idPattern, inbox, isEnabled, minimalHeaders, msg, mutate, roomIdPattern, validOrigin } from '../../../lib/liveShopChat';
+import { cleanText, configured, enable, idPattern, inbox, isEnabled, minimalHeaders, msg, mutate, presenceKey, roomIdPattern, validOrigin } from '../../../lib/liveShopChat';
+import { getLiveVisitors } from './live';
 export const config={api:{bodyParser:{sizeLimit:'4kb'}}};
 export default async function handler(req,res) {
   minimalHeaders(res);
@@ -13,7 +14,23 @@ export default async function handler(req,res) {
     if(req.method==='GET'){
       const enabled=await isEnabled();
       const id=typeof req.query.room==='string' && roomIdPattern.test(req.query.room)?req.query.room:null;
-      return res.json({enabled,...await inbox(id)});
+      const data=await inbox(id);
+      let otherOnline, presenceUnavailable;
+      if(enabled && req.query.presence==='1'){
+        try{
+          const snapshot=await getLiveVisitors();
+          const seen=new Set(data.visitors.filter(v=>v.online && v.presence).map(v=>v.presence));
+          otherOnline=(snapshot.visitors||[]).flatMap(v=>{
+            const key=presenceKey(v.sessionId);
+            if(!key || seen.has(key))return [];
+            const city=typeof v.city==='string'?v.city.slice(0,65):'';
+            const country=/^[A-Z]{2}$/.test(v.country||'') && v.country!=='XX'?v.country:'';
+            const location=[city,country].filter(Boolean).join(', ');
+            return [{key,location}];
+          }).slice(0,50);
+        }catch{presenceUnavailable=true;}
+      }
+      return res.json({enabled,...data,otherOnline,presenceUnavailable});
     }
     const {action,room,text,messageId,enabled}=req.body || {};
     if(action==='set-enabled' && typeof enabled==='boolean'){await enable(enabled);return res.json({enabled});}
