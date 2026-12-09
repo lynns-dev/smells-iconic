@@ -101,12 +101,15 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
     };
   }, [key]);
 
-  return <section aria-label="Express checkout" aria-hidden={!available} style={available ? { marginBottom: 20 } : { visibility: 'hidden', height: 0, overflow: 'hidden' }}>
+  // Stripe measures the host as it decides which buttons fit. Keep the
+  // pending mount measurable on cold loads without showing an empty row.
+  return <div style={{ position: 'relative' }}><section aria-label="Express checkout" aria-hidden={!available}
+    style={available ? { marginBottom: 20 } : { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, pointerEvents: 'none' }}>
     <p style={{ fontSize: 12, color: T.soft, textAlign: 'center', margin: '0 0 10px' }}>Express checkout</p>
-    <div ref={mount} />
+    <div ref={mount} style={{ minHeight: 48 }} />
     {error && <p role="alert" style={{ margin: '8px 0', color: '#a13d2b' }}>{error}</p>}
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 14, color: T.soft, fontSize: 12 }}>
       <span style={{ flex: 1, height: 1, background: T.line }} /><span>OR</span><span style={{ flex: 1, height: 1, background: T.line }} />
     </div>
-  </section>;
+  </section></div>;
 }

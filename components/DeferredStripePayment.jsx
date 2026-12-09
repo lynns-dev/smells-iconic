@@ -35,7 +35,7 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
   React.useEffect(() => {
     let closed = false;
     let payment;
-    const myControl = { key, actions: null, updates: Promise.resolve(), savedPhone: '' };
+    const myControl = { key, actions: null, updates: Promise.resolve(), savedPhone: '', email: null, shippingKey: '' };
     control.current = myControl;
     submitRef.current = null;
     latest.current.onReady(false);
