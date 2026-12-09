@@ -33,11 +33,13 @@ const routeMods={
  '../../../lib/stripeExperimentPurchase':routeMock({snapshotExperimentAttribution:()=>null}),
  '../../../lib/ipFilter':routeMock({isExcludedTraffic:()=>false,isExcludedIp:()=>false,isOutsideServiceArea:()=>false}),
  '../../../lib/journeys':routeMock({visitorIdFrom:()=>null}),
- 'crypto':routeMock({default:{randomUUID:()=> 'reference',createHash:()=>({update:()=>({digest:()=> 'hash'})})}}),
+ 'crypto':routeMock({default:{randomUUID:()=> '0f254d42-1c2d-43eb-8f58-a6cf9edf1001',createHash:()=>({update:()=>({digest:()=> 'hash'})})}}),
  '../../../lib/stripeServer':routeMock({getStripe:()=>({checkout:{sessions:{create:async (params, options)=>{sessionParams=params;sessionOptions=options;sessionsCreated++;return {id:'cs_test_new',client_secret:'cs_test_client_secret_mock'};}}}})}),
  '../../../lib/validateCheckout':routeMock({validateCheckout:async body=>{if(body.amount!==25)throw new Error('total changed');return {total:25,items:pending.items};}}),
  '../../../lib/metaCapi':routeMock({getBrowserContext:()=>({})}),
- '../../../lib/stripeCheckout':routeMock({stripeCheckoutEnabled:()=>true,stripeKV:async command=>{if(command[0]==='INCR')return count;if(command[0]==='SET')pendingWrites.push(command);return 'OK';}}),
+ '../../../lib/stripeCheckout':routeMock({stripeCheckoutEnabled:()=>true,stripeKV:async command=>{if(command[0]==='INCR')return count;if(command[0]==='SET')pendingWrites.push(command);
+    if(command[0]==='GET')return pendingWrites.findLast(write=>write[1]===command[1])?.[2] ?? null;
+    return 'OK';}}),
 };
 const route=new vm.SourceTextModule(endpoint,{context:routeContext});await route.link(spec=>routeMods[spec]);await route.evaluate();
 const body={amount:25,items:pending.items,email:'buyer@example.test',shipping:{name:'Test Buyer',address:'1 Test',city:'Test',zip:'90001',state:'CA'}};
@@ -55,3 +57,29 @@ assert.equal(sessionParams.ui_mode,'elements');assert.ok(sessionParams.return_ur
 assert.equal(sessionOptions.apiVersion,'2026-10-28.endive');console.log('PASS embedded session request explicitly pins compatible API version');
 
 assert.equal(sessionParams.allowed_payment_method_types,undefined);assert.equal(sessionParams.payment_method_types,undefined);console.log('PASS current API uses Dashboard payment methods');
+
+const deferred=await call(env.STRIPE_CHECKOUT_ORIGIN,{checkoutFlow:'delivery',amount:25,items:pending.items});
+assert.equal(deferred.code,200);
+assert.equal(deferred.data.sessionId,'cs_test_new');
+assert.ok(deferred.data.deliveryReference);
+assert.equal(sessionParams.customer_email,undefined);
+assert.equal(sessionParams.phone_number_collection,undefined,'card checkout phone is optional');
+assert.deepEqual(Array.from(sessionParams.shipping_address_collection.allowed_countries), ['US','PR']);
+assert.equal(sessionParams.line_items[0].price_data.unit_amount,2500);
+assert.equal(sessionParams.payment_method_types,undefined);
+const deferredPending=JSON.parse(pendingWrites.at(-1)[2]);assert.equal(deferredPending.delivery,true);
+assert.equal(deferredPending.shipping,null);assert.equal(deferredPending.email,null);
+const phone={checkoutFlow:'delivery_phone',deliveryReference:deferred.data.deliveryReference,sessionId:deferred.data.sessionId,phone:'(787) 555-0199'};
+assert.equal((await call('https://attacker.test',phone)).code,403);
+assert.equal((await call(env.STRIPE_CHECKOUT_ORIGIN,{...phone,sessionId:'cs_test_other'})).code,404);
+assert.equal((await call(env.STRIPE_CHECKOUT_ORIGIN,phone)).code,200);
+assert.equal(pendingWrites.at(-1)[2],phone.phone);
+const delayed={...session,client_reference_id:deferred.data.deliveryReference,id:'cs_test_new',payment_intent:'pi_deferred'};
+failLedger=false;
+kv.set(`stripe:pending:${delayed.client_reference_id}`,JSON.stringify(deferredPending));
+kv.set(`stripe:delivery-phone:${delayed.client_reference_id}`,phone.phone);
+await assert.rejects(complete(delayed,{}),/missing verified delivery/);
+const contact={customer_details:{email:'returning@example.test'},collected_information:{shipping_details:{name:'Test',address:{country:'PR',state:'PR',city:'San Juan',postal_code:'00901',line1:'10 Test'}}}};
+assert.equal((await complete({...delayed,...contact},{})).orderId,'pi_deferred');
+assert.equal(orders.find(o=>o.id==='pi_deferred').shipping.phone,phone.phone);
+console.log('PASS no-address session uses canonical amount and Stripe shipping collection; optional phone bound to session; paid delivery missing address cannot fulfill.');

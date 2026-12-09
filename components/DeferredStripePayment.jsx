@@ -1,0 +1,174 @@
+import React from 'react';
+import { loadStripe } from './StripeCheckoutButton';
+import { paymentFetch } from '../lib/paymentFetch';
+import { exposedExperiments } from '../lib/experiments';
+import { getVisitorId } from '../lib/session';
+import { T } from '../lib/theme';
+import { walletShipping } from '../lib/stripeExpressCheckout';
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const cartKey = p => JSON.stringify([Math.round(p.amount * 100), p.items, p.discountCode, p.freeShipping]);
+const stripeAddress = (a = {}) => ({
+  name: a.name?.trim(),
+  address: {
+    line1: a.address?.trim(), line2: a.apt?.trim() || '',
+    city: a.city?.trim(), state: a.state?.trim(), postal_code: a.zip?.trim(),
+    country: a.state === 'PR' ? 'PR' : 'US',
+  },
+});
+
+export default function DeferredStripePayment({ getPayload, getBillingAddress, submitRef, onReady, onBusy, onError, disabled }) {
+  const mount = React.useRef(null);
+  const latest = React.useRef(null);
+  const control = React.useRef(null);
+  const confirming = React.useRef(false);
+  const [retry, setRetry] = React.useState(0);
+  const [failed, setFailed] = React.useState(false);
+  const [connected, setConnected] = React.useState(null);
+  const payload = getPayload();
+  const key = cartKey(payload);
+  const email = emailPattern.test(payload.email?.trim()) ? payload.email.trim() : null;
+  const shipping = stripeAddress(payload.shipping);
+  const shippingKey = walletShipping(shipping) ? JSON.stringify(shipping) : '';
+  latest.current = { key, getPayload, getBillingAddress, onReady, onBusy, onError, disabled };
+
+  React.useEffect(() => {
+    let closed = false;
+    let payment;
+    const myControl = { key, actions: null, updates: Promise.resolve(), savedPhone: '' };
+    control.current = myControl;
+    submitRef.current = null;
+    latest.current.onReady(false);
+    setFailed(false);
+    const fail = message => {
+      if (closed) return;
+      submitRef.current = null;
+      latest.current.onReady(false);
+      setFailed(true);
+      latest.current.onError(message);
+    };
+    async function open() {
+      const publicKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+      if (!publicKey) throw new Error('Payment fields are temporarily unavailable.');
+      const { amount, items, discountCode, freeShipping, eventId, url, attribution, sessionId } = latest.current.getPayload();
+      const Stripe = await loadStripe();
+      if (closed || latest.current.key !== key) return;
+      const response = await paymentFetch('/api/stripe/session', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ checkoutFlow: 'delivery', amount, items, discountCode, freeShipping, shippingProtection: 0,
+          eventId, url, attribution, sessionId, visitorId: getVisitorId(), experiments: exposedExperiments(),
+          experimentDevice: window.matchMedia('(max-width: 760px)').matches ? 'mobile' : 'desktop' }),
+      });
+      const data = await response.json();
+      if (closed || latest.current.key !== key) return;
+      if (!response.ok || !data.clientSecret || !data.deliveryReference || !data.sessionId) throw new Error(data.error || 'Could not connect payment fields.');
+      const sdk = Stripe(publicKey).initCheckoutElementsSdk({
+        clientSecret: data.clientSecret,
+        elementsOptions: {
+          loader: 'never', savedPaymentMethod: { enableSave: 'never' },
+          appearance: { theme: 'stripe', variables: {
+            colorPrimary: T.ink, colorText: T.ink, colorBackground: '#fff', colorDanger: '#a13d2b',
+            fontFamily: 'Arial, sans-serif', fontSizeBase: '15px', borderRadius: '8px', spacingUnit: '4px',
+          }, rules: {
+            '.Input': { border: '1px solid #b8b8b8', boxShadow: 'none', padding: '13px 12px' },
+            '.Input:focus': { borderColor: T.ink, boxShadow: `0 0 0 1px ${T.ink}` },
+            '.Label': { fontSize: '13px', marginBottom: '6px' }, '.Block': { boxShadow: 'none' },
+          }},
+        },
+      });
+      const loaded = await sdk.loadActions();
+      if (closed || latest.current.key !== key) return;
+      if (loaded.type !== 'success') throw new Error(loaded.error?.message || 'Could not connect payment fields.');
+      myControl.actions = loaded.actions;
+      const checkTotal = () => {
+        const { total, currency } = loaded.actions.getSession();
+        // The storefront already displays the canonical USD total in its summary.
+        if (currency?.toLowerCase() !== 'usd' || total?.total?.minorUnitsAmount !== Math.round(latest.current.getPayload().amount * 100)) {
+          throw new Error('Your order total changed. Refresh checkout before paying.');
+        }
+      };
+      checkTotal();
+      payment = sdk.createPaymentElement({
+        layout: 'tabs', fields: { billingDetails: { name: 'never', address: 'never' } },
+        // The express element above the form handles eligible Apple/Google wallets.
+        ...(process.env.NEXT_PUBLIC_STRIPE_EXPRESS_EARLY_ENABLED !== 'false' ? { wallets: { applePay: 'never', googlePay: 'never' } } : {}),
+      });
+      payment.on('loaderror', e => fail(e.error?.message || 'Payment fields could not connect. Please retry.'));
+      payment.on('ready', () => {
+        if (closed || latest.current.key !== key) return;
+        setConnected(myControl);
+        latest.current.onReady(true);
+      });
+      submitRef.current = async () => {
+        const state = latest.current;
+        if (closed || state.key !== key || state.disabled || confirming.current) return;
+        const current = state.getPayload();
+        const delivery = stripeAddress(current.shipping);
+        const billing = state.getBillingAddress();
+        if (!emailPattern.test(current.email?.trim()) || !walletShipping(delivery)) {
+          state.onError('Enter your email and complete shipping address before paying.');
+          return;
+        }
+        if (!billing) { state.onError('Enter your billing address or use your shipping address.'); return; }
+        confirming.current = true;
+        state.onBusy(true);
+        state.onError('');
+        try {
+          await myControl.updates;
+          if (closed || latest.current.key !== key) return;
+          const phone = String(current.shipping?.phone || '').trim().slice(0, 40);
+          if (phone !== myControl.savedPhone) {
+            const saved = await fetch('/api/stripe/session', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ checkoutFlow: 'delivery_phone', deliveryReference: data.deliveryReference, sessionId: data.sessionId, phone }) });
+            if (!saved.ok) throw new Error('Could not save the optional phone number. Please try again.');
+            myControl.savedPhone = phone;
+          }
+          if (closed || latest.current.key !== key) return;
+          checkTotal();
+          const result = await loaded.actions.confirm({
+            email: current.email.trim(), shippingAddress: delivery, billingAddress: stripeAddress(billing),
+          });
+          if (result.type !== 'success' || !result.session?.id) throw new Error(result.error?.message || 'Payment could not complete. Please try again.');
+          window.location.assign(`/stripe-return?session_id=${encodeURIComponent(result.session.id)}`);
+        } catch (err) {
+          if (!closed) state.onError(err.message || 'Payment could not complete. Please try again.');
+        } finally {
+          confirming.current = false;
+          state.onBusy(false);
+        }
+      };
+      payment.mount(mount.current);
+    }
+    open().catch(e => fail(e.message || 'Could not connect payment fields.'));
+    return () => {
+      closed = true;
+      payment?.destroy();
+      submitRef.current = null;
+    };
+  }, [key, retry, submitRef]);
+
+  // Update Stripe's eligibility without replacing the mounted card fields.
+  React.useEffect(() => {
+    if (!connected || connected !== control.current || connected.key !== key) return;
+    const timer = setTimeout(() => {
+      connected.updates = connected.updates.then(async () => {
+        if (connected !== control.current || confirming.current || latest.current.key !== key) return;
+        if (connected.email !== email) {
+          const result = await connected.actions.updateEmail(email);
+          if (result.type === 'success') connected.email = email;
+        }
+        if (connected !== control.current || confirming.current || latest.current.key !== key) return;
+        if (connected.shippingKey !== shippingKey) {
+          const result = await connected.actions.updateShippingAddress(shippingKey ? JSON.parse(shippingKey) : null);
+          if (result.type === 'success') connected.shippingKey = shippingKey;
+        }
+      }).catch(() => { /* Confirm still receives the latest completed form. */ });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [connected, key, email, shippingKey]);
+
+  return <div style={{ border: '1px solid #aaa', borderRadius: 6, padding: 13, background: '#fff' }}>
+    <div ref={mount} style={{ minHeight: 108 }} />
+    {failed && <button type="button" onClick={() => { onError(''); setRetry(n => n + 1); }} disabled={disabled}>Retry payment fields</button>}
+  </div>;
+}
