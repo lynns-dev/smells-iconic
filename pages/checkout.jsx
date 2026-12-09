@@ -2,6 +2,7 @@ import OnePageCheckout from '../components/OnePageCheckout';
 import { isPuertoRicoAddress, puertoRicoShippingAddressError } from '../lib/puertoRicoShipping';
 import { setCheckoutStep } from '../lib/checkoutStage';
 import StripeCheckoutButton from '../components/StripeCheckoutButton';
+import DeferredStripePayment from '../components/DeferredStripePayment';
 import ExpressStripeCheckout from '../components/ExpressStripeCheckout';
 import { CHECKOUT_WINNER } from '../lib/checkoutExperimentConfig';
 import CheckoutDiscount from '../components/CheckoutDiscount';
@@ -337,7 +338,6 @@ export default function CheckoutPage() {
   const [discountMessage, setDiscountMessage] = React.useState('');
   const [submitting, setSubmitting] = React.useState(false);
   const [stripeReady, setStripeReady] = React.useState(false);
-  const [earlyExpressAvailable, setEarlyExpressAvailable] = React.useState(false);
   const stripeSubmitRef = React.useRef(null);
   const [error, setError] = React.useState('');
   const clearDiscount = React.useCallback(() => {
@@ -791,9 +791,8 @@ export default function CheckoutPage() {
           return handleStepSubmit(event);
         }}>
           <ExpressStripeCheckout amount={grandTotal} items={cart} discountCode={appliedDiscount?.code || ''}
-            freeShipping={shippingCost === 0} disabled={submitting} onBusy={setSubmitting} onAvailable={setEarlyExpressAvailable}
+            freeShipping={shippingCost === 0} disabled={submitting} onBusy={setSubmitting}
             getContext={() => ({ eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />
-          <div ref={setExpressTarget} hidden={earlyExpressAvailable} />
           <section aria-labelledby="checkout-contact">
             <h1 id="checkout-contact" style={stepTitle}>Contact</h1>
             <input type="email" placeholder="Email" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)}
@@ -832,16 +831,12 @@ export default function CheckoutPage() {
           <section style={section} aria-labelledby="checkout-payment">
             <h2 id="checkout-payment" style={stepTitle}>Payment</h2>
             <p style={{ fontSize: 14, color: T.soft, margin: '5px 0 12px' }}>All transactions are secure and encrypted.</p>
-            {stripeDetailsReady && expressTarget ? <StripeCheckoutButton
+            <DeferredStripePayment
               submitRef={stripeSubmitRef} onReady={setStripeReady} onBusy={setSubmitting} disabled={submitting} onError={setError}
-              expressTarget={expressTarget} onExpressConfirm={() => { saveContact(); trackCart('address'); }}
               getBillingAddress={() => sameBilling ? shipping : separateBillingReady ? billing : null}
               getPayload={() => ({ amount: grandTotal, items: cart, email, shipping,
                  discountCode: appliedDiscount?.code || '', freeShipping: shippingCost === 0, shippingProtection: 0,
                 eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />
-              : <div style={{ border: '1px solid #b8b8b8', borderRadius: 6, padding: 13, background: '#fafafa' }}>
-                <strong>Credit or debit card</strong><p style={{ color: T.soft, margin: '5px 0 0', fontSize: 13 }}>Enter your email and delivery address to load secure payment and available wallets.</p>
-              </div>}
             <h3 style={oneLabel}>Billing address</h3>
             <label style={{ ...checkboxLabel, marginTop: 0 }}>
               <input type="checkbox" checked={sameBilling} onChange={(e) => setSameBilling(e.target.checked)} />

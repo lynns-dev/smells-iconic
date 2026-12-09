@@ -1,0 +1,66 @@
+import fs from 'node:fs/promises';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { transformSync } = require('next/dist/compiled/babel/core');
+const source = await fs.readFile('components/DeferredStripePayment.jsx', 'utf8');
+const { code } = transformSync(source, {filename:'DeferredStripePayment.jsx',babelrc:false,configFile:false,presets:[[require.resolve('next/babel'),{'preset-env':{modules:false,targets:{node:'current'}},'preset-react':{runtime:'classic'}}]]});
+let payload={amount:31,items:[{id:'p',price:28,quantity:1}],email:'',shipping:{},discountCode:'',freeShipping:false};
+let paymentMounts=0, destroys=0, payments=[], requests=[], phones=[], updates=[], options=[], ready, error;
+const props={getPayload:()=>payload,getBillingAddress:()=>payload.billing ?? payload.shipping,onReady:v=>{ready=v;},onError:v=>{error=v;},onBusy:v=>{props.disabled=v;},submitRef:{current:null},disabled:false};
+let cursor=0, slots=[], effects=[];
+const React={
+  createElement:(type,props,...children)=>({type,props:{...props,children}}),
+  useState:initial=>{const i=cursor++;if(!(i in slots))slots[i]=initial;return[slots[i],v=>slots[i]=typeof v==='function'?v(slots[i]):v];},
+  useRef:initial=>{const i=cursor++;if(!(i in slots))slots[i]={current:initial};return slots[i];},
+  useEffect:(f,d)=>{const i=cursor++;const before=slots[i];if(!before || !d || d.some((v,j)=>v!==before.deps[j])) effects.push(()=>{before?.cleanup?.(); slots[i]={deps:d,cleanup:f()};});},
+};
+let queued=new Map(),seq=0,amount=3100,redirect,invalid;
+const sdk={
+ loadActions:async()=>({type:'success',actions:{
+   getSession:()=>({currency:'usd',total:{total:{minorUnitsAmount:amount}}}),
+   updateEmail:async e=>{updates.push(['email',e]);return{type:'success'};},
+   updateShippingAddress:async a=>{updates.push(['shipping',a]);return{type:'success'};},
+   confirm:async a=>{payments.push(a);return invalid?{type:'error',error:{message:'Declined'}}:{type:'success',session:{id:'cs_test_mock'}};},
+ }}),
+ createPaymentElement:o=>{options.push(o);const handlers={};return{on:(k,f)=>handlers[k]=f,mount:()=>{paymentMounts++;handlers.ready();},destroy:()=>{destroys++;}};},
+};
+const context=vm.createContext({process:{env:{NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY:'mock',NEXT_PUBLIC_STRIPE_CHECKOUT_PUBLISHABLE_KEY:'mock'}},window:{location:{assign:v=>{redirect=v;}},matchMedia:()=>({matches:false})},setTimeout:f=>{queued.set(++seq,f);return seq;},clearTimeout:n=>queued.delete(n),fetch:async(_url,o)=>{phones.push(JSON.parse(o.body));return{ok:true};},console});
+const mod=new vm.SourceTextModule(code,{context});
+const wallet=new vm.SourceTextModule(await fs.readFile('lib/stripeExpressCheckout.js','utf8'),{context});
+await mod.link(spec=>{
+  if(spec.includes('stripeExpressCheckout')) return wallet;
+  const values=spec.startsWith('@babel/runtime/')?{default:require('next/dist/compiled/'+spec)}:spec==='react'?{default:React}:spec.includes('StripeCheckoutButton')?{loadStripe:async()=>()=>({initCheckoutElementsSdk:()=>sdk})}:spec.includes('paymentFetch')?{paymentFetch:async(_url,o)=>{const data=JSON.parse(o.body);requests.push(data);amount=Math.round(data.amount*100);return{ok:true,json:async()=>({clientSecret:'mock',deliveryReference:'test-ref',sessionId:'cs_test_mock'})};}}:spec.includes('experiments')?{exposedExperiments:()=>({})}:spec.includes('theme')?{T:{ink:'#000'}}:{getVisitorId:()=> 'test'};
+  return new vm.SyntheticModule(Object.keys(values),function(){for(const[k,v]of Object.entries(values))this.setExport(k,v);},{context});
+});
+await mod.evaluate();
+function walk(n){if(!n||typeof n!=='object')return;if(n.props?.ref)n.props.ref.current ??={};for(const c of n.props?.children||[]) walk(c);}
+async function pump(){for(let i=0;i<10;i++){cursor=0;effects=[];walk(mod.namespace.default(props));for(const e of effects)e();for(const [k,f] of queued){queued.delete(k);f();}await Promise.resolve();await Promise.resolve();}}
+await pump();
+assert.equal(paymentMounts,1);assert.equal(requests.length,1);assert.equal(ready,true);
+assert.equal(requests[0].checkoutFlow,'delivery');assert.equal(requests[0].email,undefined);assert.equal(requests[0].shipping,undefined);
+assert.equal(options[0].wallets.link,undefined,'Link is not suppressed in the payment form');
+await props.submitRef.current();assert.equal(payments.length,0);assert.match(error,/complete shipping address/);
+const originalSubmit=props.submitRef.current;
+payload={...payload,email:'test@example.test',shipping:{name:'Test Person',address:'50 Test',city:'San Juan',state:'CA',zip:'00901'}};
+await pump();await props.submitRef.current();assert.equal(payments.length,0,'do not confirm mismatched PR address');
+payload={...payload,shipping:{...payload.shipping,state:'PR',phone:'(787) 555-0199'}};
+await pump();
+assert.equal(requests.length,1);assert.equal(paymentMounts,1);assert.equal(destroys,0);
+assert.equal(props.submitRef.current,originalSubmit,'delivery changes preserve the mounted payment element');
+assert.ok(updates.some(v=>v[0]==='email'&&v[1]===payload.email));
+assert.ok(updates.some(v=>v[0]==='shipping'&&v[1]?.address.country==='PR'));
+invalid=true;await originalSubmit();assert.equal(error,'Declined');assert.equal(redirect,undefined);
+assert.equal(phones[0].sessionId,'cs_test_mock');assert.equal(phones[0].phone,payload.shipping.phone);
+payload={...payload,shipping:{...payload.shipping,phone:''},billing:{name:'Cardholder',address:'111 Test',city:'Albany',state:'NY',zip:'12201'}};
+invalid=false;await originalSubmit();
+assert.equal(payments[1].shippingAddress.address.postal_code,'00901');
+assert.equal(payments[1].billingAddress.address.postal_code,'12201');
+assert.equal(phones[1].phone,'');
+assert.equal(redirect,'/stripe-return?session_id=cs_test_mock');
+payload={...payload,amount:26.80,discountCode:'SAVINGS'};
+await originalSubmit();assert.equal(payments.length,2,'stale total cannot be charged after changing the discount');
+await pump();assert.equal(requests.length,2);assert.equal(requests[1].amount,26.80);assert.equal(paymentMounts,2);assert.ok(destroys>=1);
+amount=1;await props.submitRef.current();assert.equal(payments.length,2,'never confirm a mismatched Stripe total');
+console.log('PASS blank delivery renders native payment; address edits preserve mounted card, invalid delivery blocks, PR and separate billing confirm, optional phone remains optional, and stale totals cannot confirm.');

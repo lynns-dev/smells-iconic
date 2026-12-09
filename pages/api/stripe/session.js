@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import { BABYGIRL_PERFUME_ID, BABYGIRL_PERFUME_TEST_PRICE, BABYGIRL_PRICE_TEST } from '../../../lib/products';
 import { getStripe } from '../../../lib/stripeServer';
 import { validateCheckout } from '../../../lib/validateCheckout';
-import { walletSessionFields } from '../../../lib/stripeExpressCheckout';
+import { EXPRESS_COUNTRIES, walletSessionFields } from '../../../lib/stripeExpressCheckout';
 import { getBrowserContext } from '../../../lib/metaCapi';
 import { stripeCheckoutEnabled, stripeKV } from '../../../lib/stripeCheckout';
 export default async function handler(req, res) {
@@ -15,18 +15,37 @@ export default async function handler(req, res) {
     if (req.headers.origin !== origin) return res.status(403).json({ error: 'Checkout request origin not allowed.' });
     const body = req.body || {};
     const express = body.checkoutFlow === 'express';
+    const delivery = body.checkoutFlow === 'delivery';
+    const stripeCollectsDelivery = express || delivery;
+    // Optional checkout phone is tied to its own newly issued session. It
+    // never changes the payment, price, or Stripe-verified shipping address.
+    if (body.checkoutFlow === 'delivery_phone') {
+      const { deliveryReference, sessionId, phone } = body;
+      if (typeof deliveryReference !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(deliveryReference) ||
+          typeof sessionId !== 'string' || !/^cs_(test_|live_)?[a-zA-Z0-9_]+$/.test(sessionId) ||
+          typeof phone !== 'string' || phone.length > 40) {
+        return res.status(400).json({ error: 'Invalid delivery details.' });
+      }
+      const raw = await stripeKV(['GET', `stripe:pending:${deliveryReference}`]);
+      const pending = raw && (typeof raw === 'string' ? JSON.parse(raw) : raw);
+      if (pending?.delivery !== true || pending.origin !== origin || pending.stripeSessionId !== sessionId) {
+        return res.status(404).json({ error: 'Checkout session not found.' });
+      }
+      await stripeKV(['SET', `stripe:delivery-phone:${deliveryReference}`, phone.trim(), 'EX', 60 * 60 * 24 * 30]);
+      return res.status(200).json({ ok: true });
+    }
     if (express && process.env.STRIPE_EXPRESS_EARLY_ENABLED === 'false') return res.status(503).json({ error: 'Express checkout is not available.' });
     const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
-    const rateKey = `stripe:rate:${express ? 'express:' : ''}${crypto.createHash('sha256').update(ip).digest('hex')}:${Math.floor(Date.now() / 3600000)}`;
+    const rateKey = `stripe:rate:${express ? 'express:' : delivery ? 'delivery:' : ''}${crypto.createHash('sha256').update(ip).digest('hex')}:${Math.floor(Date.now() / 3600000)}`;
     const count = await stripeKV(['INCR', rateKey]);
     if (count === 1) await stripeKV(['EXPIRE', rateKey, 3600]);
     if (count > 20) return res.status(429).json({ error: 'Too many checkout attempts. Please wait before trying again.' });
     let quote, walletFields;
     try {
-      quote = express ? await validateCheckout({ ...body, shipping: undefined }) : await validateCheckout(body);
+      quote = stripeCollectsDelivery ? await validateCheckout({ ...body, shipping: undefined }) : await validateCheckout(body);
       if (express) walletFields = walletSessionFields(quote);
     } catch (e) { return res.status(400).json({ error: e.message }); }
-    if (!express && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email || '') || !body.shipping?.address || !body.shipping?.city || !body.shipping?.zip || !body.shipping?.state || !body.shipping?.name)) return res.status(400).json({ error: 'Enter your email and complete shipping address first.' });
+    if (!stripeCollectsDelivery && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email || '') || !body.shipping?.address || !body.shipping?.city || !body.shipping?.zip || !body.shipping?.state || !body.shipping?.name)) return res.status(400).json({ error: 'Enter your email and complete shipping address first.' });
     if (!origin.startsWith('https://')) throw new Error('Secure checkout origin required');
     const reference = crypto.randomUUID();
     const experimentTrackingExcluded = isExcludedTraffic(req);
@@ -35,11 +54,11 @@ export default async function handler(req, res) {
     const perfumeVariant = perfume?.price === BABYGIRL_PERFUME_TEST_PRICE ? 'price_59' : 'control';
     if (!perfume || experiments[BABYGIRL_PRICE_TEST] !== perfumeVariant) delete experiments[BABYGIRL_PRICE_TEST];
     const experimentAttribution = experimentTrackingExcluded ? null : snapshotExperimentAttribution(experiments, body.visitorId || body.sessionId, body.experimentDevice);
-    const pending = { offerExperiment: quote.offerExperiment || null, experimentTrackingExcluded, experimentAttribution, origin, amount: quote.total, items: quote.items, email: express ? null : body.email, shipping: express ? null : body.shipping, ...(express ? { express: true } : {}), eventId: body.eventId, url: body.url, attribution: body.attribution, sessionId: body.sessionId, shippingProtection: Number(body.shippingProtection || 0), browser: getBrowserContext(req) };
+    const pending = { offerExperiment: quote.offerExperiment || null, experimentTrackingExcluded, experimentAttribution, origin, amount: quote.total, items: quote.items, email: stripeCollectsDelivery ? null : body.email, shipping: stripeCollectsDelivery ? null : body.shipping, ...(express ? { express: true } : {}), ...(delivery ? { delivery: true } : {}), eventId: body.eventId, url: body.url, attribution: body.attribution, sessionId: body.sessionId, shippingProtection: Number(body.shippingProtection || 0), browser: getBrowserContext(req) };
     await stripeKV(['SET', `stripe:pending:${reference}`, JSON.stringify(pending), 'EX', 60 * 60 * 24 * 30]);
     // Dashboard payment settings and Stripe's eligibility rules govern both checkout paths.
-    const session = await getStripe().checkout.sessions.create({ mode: 'payment', ui_mode: 'elements', client_reference_id: reference, ...(express ? { ...walletFields, expires_at: Math.floor(Date.now() / 1000) + 35 * 60 } : { customer_email: body.email, line_items: [{ price_data: { currency: 'usd', unit_amount: Math.round(quote.total * 100), product_data: { name: 'Your order', description: quote.items.map(i => `${i.quantity} × ${i.name}`).join(', ').slice(0, 500) } }, quantity: 1 }] }), return_url: `${origin}/stripe-return?session_id={CHECKOUT_SESSION_ID}`, metadata: { reference, origin }, payment_intent_data: { metadata: { reference, origin } } }, { idempotencyKey: reference, apiVersion: '2026-10-28.endive' });
+    const session = await getStripe().checkout.sessions.create({ mode: 'payment', ui_mode: 'elements', client_reference_id: reference, ...(express ? { ...walletFields, expires_at: Math.floor(Date.now() / 1000) + 35 * 60 } : { ...(delivery ? { shipping_address_collection: { allowed_countries: [...EXPRESS_COUNTRIES] } } : { customer_email: body.email }), line_items: [{ price_data: { currency: 'usd', unit_amount: Math.round(quote.total * 100), product_data: { name: 'Your order', description: quote.items.map(i => `${i.quantity} × ${i.name}`).join(', ').slice(0, 500) } }, quantity: 1 }] }), return_url: `${origin}/stripe-return?session_id={CHECKOUT_SESSION_ID}`, metadata: { reference, origin }, payment_intent_data: { metadata: { reference, origin } } }, { idempotencyKey: reference, apiVersion: '2026-10-28.endive' });
     await stripeKV(['SET', `stripe:pending:${reference}`, JSON.stringify({ ...pending, stripeSessionId: session.id }), 'EX', 60 * 60 * 24 * 30]);
-    res.status(200).json({ clientSecret: session.client_secret });
+    res.status(200).json({ clientSecret: session.client_secret, ...(delivery ? { sessionId: session.id, deliveryReference: reference } : {}) });
   } catch (e) { console.error('Stripe checkout session failed:', e.message); res.status(500).json({ error: 'Could not start secure checkout. Please refresh and try again.' }); }
 }
