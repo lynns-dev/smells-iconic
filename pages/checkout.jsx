@@ -17,6 +17,7 @@ import AddressFields from '../components/AddressFields';
 import { SMS_CONSENT_TEXT } from '../lib/sms/consent';
 import PayPalButton from '../components/PayPalButton';
 import { shippingFor } from '../lib/shipping';
+import { checkoutDeliveryEstimate } from '../lib/deliveryEstimate.mjs';
 import { thumbImages } from '../lib/products';
 import {
   createSquareCard, tokenizeSquareCard,
@@ -188,6 +189,23 @@ function OrderSummaryPanel({
   );
 }
 
+
+function ShippingMethod({ puertoRico, estimate, shippingCost, className, style }) {
+  return (
+    <div className={className} style={style} data-testid="checkout-shipping-method">
+      <div style={{ minWidth: 0 }}>
+        <span>{puertoRico ? 'Standard shipping to Puerto Rico' : 'Standard shipping'}</span>
+        <p aria-live="polite" data-testid="checkout-delivery-estimate" style={{ color: T.soft, fontSize: 13, lineHeight: 1.45, margin: '4px 0 0' }}>
+          {estimate ? `Estimated delivery to ${estimate.destination}: ${estimate.short}.` : 'Enter your ZIP code for a delivery estimate.'}
+        </p>
+        {estimate?.offshore && <p style={{ color: T.soft, fontSize: 12, lineHeight: 1.45, margin: '4px 0 0' }}>
+          Delivery can take longer. Mainland delivery estimates and holiday deadlines do not apply.
+        </p>}
+      </div>
+      <strong style={{ flexShrink: 0 }}>{shippingCost === 0 ? 'Free' : `$${shippingCost.toFixed(2)}`}</strong>
+    </div>
+  );
+}
 
 function Totals({ subtotal, discountTotal, codeDiscountAmount, appliedDiscount, shippingCost, addressEntered, grandTotal, big }) {
   return (
@@ -442,6 +460,7 @@ export default function CheckoutPage() {
   const addressEntered = addressComplete(shipping);
   const puertoRico = isPuertoRicoAddress(shipping);
   const shippingAddressError = puertoRicoShippingAddressError(shipping);
+  const deliveryEstimate = shippingAddressError ? null : checkoutDeliveryEstimate(shipping);
   const stripeDetailsReady = !shippingAddressError && addressEntered && EMAIL_RE.test(email.trim()) && Boolean(shipping.name.trim());
   // Use the same pre-discount subtotal as the server quote.
   const shippingCost = shippingFor(total);
@@ -827,10 +846,8 @@ export default function CheckoutPage() {
             </div>
             {shippingAddressError && shipping.zip.length >= 5 && shipping.state && <p role="alert">{shippingAddressError}</p>}
             <h3 style={oneLabel}>Shipping method</h3>
-            {puertoRico && <p style={{ color: T.soft, fontSize: 13, marginBottom: 10 }}>Delivery to Puerto Rico takes longer than mainland delivery. Mainland delivery estimates and holiday deadlines do not apply.</p>}
-            <div style={{ border: '1px solid #b8b8b8', borderRadius: 6, padding: '13px 12px', background: '#fafafa', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-              {addressEntered ? <><span>{puertoRico ? 'Standard shipping to Puerto Rico' : 'Standard shipping'}</span><strong>{shippingCost === 0 ? 'Free' : `$${shippingCost.toFixed(2)}`}</strong></> : <span>Enter your shipping address to see available shipping methods.</span>}
-            </div>
+            <ShippingMethod puertoRico={puertoRico} estimate={deliveryEstimate} shippingCost={shippingCost}
+              style={{ border: '1px solid #b8b8b8', borderRadius: 6, padding: '13px 12px', background: '#fafafa', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }} />
           </section>
 
           <section style={section} aria-labelledby="checkout-payment">
@@ -940,11 +957,7 @@ export default function CheckoutPage() {
                 </div>
                 <div style={{ marginTop: 22 }}>
                   <p style={fieldGroupLabel}>Shipping method</p>
-                  {puertoRico && <p style={{ color: T.soft, fontSize: 13, marginBottom: 10 }}>Delivery to Puerto Rico takes longer than mainland delivery. Mainland arrival estimates and holiday deadlines do not apply.</p>}
-                  <div className="shipping-method">
-                    <span>{puertoRico ? 'Standard shipping to Puerto Rico' : 'Standard shipping'}</span>
-                    <strong>{shippingCost === 0 ? 'Free' : `$${shippingCost.toFixed(2)}`}</strong>
-                  </div>
+                  <ShippingMethod puertoRico={puertoRico} estimate={deliveryEstimate} shippingCost={shippingCost} className="shipping-method" />
                 </div>
 
                 {!singlePage && error && <p ref={errorRef} style={errorText}>{error}</p>}
