@@ -3,7 +3,7 @@ import { loadStripe } from './StripeCheckoutButton';
 import { exposedExperiments } from '../lib/experiments';
 import { paymentFetch } from '../lib/paymentFetch';
 import { T } from '../lib/theme';
-import { walletShipping } from '../lib/stripeExpressCheckout';
+import { canConfirmWalletShipping } from '../lib/stripeExpressCheckout';
 
 export default function ExpressStripeCheckout({ amount, items, discountCode, freeShipping, getContext, disabled, onBusy, onAvailable }) {
   const [available, setAvailable] = React.useState(false);
@@ -44,11 +44,11 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
       const sdk = Stripe(pk).initCheckoutElementsSdk({ clientSecret });
       const loaded = await sdk.loadActions();
       if (loaded.type !== 'success' || closed || !mount.current || latest.current.key !== key) return;
-      express = sdk.createExpressCheckoutElement({ buttonHeight: 48, layout: { maxColumns: 3, maxRows: 2 }, paymentMethods: { applePay: 'auto', googlePay: 'auto', link: 'auto', amazonPay: 'never', paypal: 'never', klarna: 'never' } });
+      express = sdk.createExpressCheckoutElement({ buttonHeight: 48, layout: { maxColumns: 3, maxRows: 2 } });
       express.on('ready', event => {
         if (closed || latest.current.key !== key) return;
         const methods = event.availablePaymentMethods;
-        const shown = Boolean(methods?.applePay || methods?.googlePay || methods?.link);
+        const shown = Object.values(methods || {}).some(value => value === true);
         setAvailable(shown);
         latest.current.onAvailable?.(shown);
       });
@@ -62,7 +62,7 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
           event.paymentFailed?.({ reason: 'fail' });
           return;
         }
-        if (!walletShipping(event.shippingAddress, event.billingDetails?.phone)) {
+        if (!canConfirmWalletShipping(event)) {
           event.paymentFailed?.({ reason: 'invalid_shipping_address', message: 'Check the delivery address saved in your wallet, or pay by card.' });
           setError('Check the delivery address saved in your wallet, or pay by card.');
           return;

@@ -34,7 +34,7 @@ const mock = values => new vm.SyntheticModule(Object.keys(values), function () {
 const wallet = await src('lib/stripeExpressCheckout.js');
 await wallet.link(() => { throw new Error('Unexpected wallet dependency'); });
 await wallet.evaluate();
-const { walletSessionFields, walletShipping, walletOrderContact } = wallet.namespace;
+const { walletSessionFields, walletShipping, walletOrderContact, canConfirmWalletShipping } = wallet.namespace;
 
 assert.equal(walletShipping(addr, '555-0100').apt, 'Unit 2');
 assert.equal(walletShipping(pr).state, 'PR');
@@ -42,16 +42,24 @@ assert.equal(walletShipping({ ...pr, address: { ...pr.address, country: 'US' } }
 assert.equal(walletShipping({ ...pr, address: { ...pr.address, postal_code: '90001' } }), null);
 assert.equal(walletShipping({ ...addr, address: { ...addr.address, country: 'CA' } }), null);
 assert.equal(walletShipping(null), null);
+for (const method of ['amazon_pay', 'paypal', 'klarna']) {
+  assert.equal(canConfirmWalletShipping({ expressPaymentType: method }), true, 'Stripe collects delivery during the redirect');
+  assert.equal(canConfirmWalletShipping({ expressPaymentType: method, shippingAddress: { ...addr, address: { ...addr.address, country: 'CA' } } }), false);
+}
+assert.equal(canConfirmWalletShipping({ expressPaymentType: 'apple_pay' }), false);
+assert.equal(canConfirmWalletShipping({ expressPaymentType: 'apple_pay', shippingAddress: pr }), true);
 assert.equal(walletSessionFields({ total: 33, shipping: 5, items: [product] }).line_items[0].price_data.unit_amount, 2800);
 assert.equal(walletSessionFields({ total: 28, shipping: 0, items: [product] }).shipping_options[0].shipping_rate_data.fixed_amount.amount, 0);
 assert.throws(() => walletSessionFields({ total: 3, shipping: 3, items: [product] }), /does not support/);
 assert.throws(() => walletOrderContact({ customer_details: { email: 'buyer@example.test' } }), /missing verified/);
 
 let references = 0;
+let retrievedSession;
+let retrieveParams;
 const stripe = () => ({ checkout: { sessions: { create: async (params, options) => {
   created.push({ params, options });
   return { id: `cs_test_${created.length}`, client_secret: 'mock_secret', livemode: false };
-} } } });
+}, retrieve: async (id, params) => { retrieveParams = { id, ...params }; return retrievedSession; } } } });
 const mocked = {
   crypto: mock({ default: { randomUUID: () => `ref_${++references}`, createHash: () => ({ update: () => ({ digest: () => 'example_hash' }) }) } }),
   ipFilter: mock({ isExcludedTraffic: () => false, isExcludedIp: () => false, isOutsideServiceArea: () => false }),
@@ -98,7 +106,8 @@ assert.equal(first.line_items[0].price_data.unit_amount, 2800);
 assert.equal(first.shipping_options[0].shipping_rate_data.fixed_amount.amount, 500);
 assert.equal(first.phone_number_collection.enabled, true);
 assert.deepEqual(Array.from(first.shipping_address_collection.allowed_countries), ['US', 'PR']);
-assert.deepEqual(Array.from(first.allowed_payment_method_types), ['card', 'link']);
+assert.equal(first.allowed_payment_method_types, undefined, 'express session follows Dashboard');
+assert.equal(first.payment_method_types, undefined);
 const expressPending = JSON.parse(entries.get(`stripe:pending:${first.client_reference_id}`));
 assert.equal(expressPending.express, true);
 assert.equal(expressPending.email, null);
@@ -110,6 +119,8 @@ assert.equal((await start({ ...blankForm, checkoutFlow: 'express' })).code, 503)
 assert.equal(created.length, 1);
 assert.equal((await start({ ...blankForm, email: 'card@example.test', shipping: walletShipping(addr) })).code, 200);
 assert.equal(created[1].params.customer_email, 'card@example.test');
+assert.equal(created[1].params.allowed_payment_method_types, undefined, 'contact-first session follows Dashboard');
+assert.equal(created[1].params.payment_method_types, undefined);
 assert.equal(created[1].params.line_items[0].price_data.unit_amount, 3300);
 assert.equal(created[1].params.shipping_address_collection, undefined);
 
@@ -130,3 +141,22 @@ assert.equal(orders[0].shipping.phone, '555-0100');
 await complete(paid, {});
 assert.equal(orders.length, 1, 'a replay records no extra order');
 console.log('PASS: early wallet session, canonical total, domestic delivery, no contact on creation, unchanged card gate, paid wallet fulfillment and replay guard.');
+
+const status = fulfill.namespace.retrieveStripeCheckoutStatus;
+retrievedSession = { ...paid, status: 'complete', payment_status: 'unpaid', payment_intent: { id: 'pi_test_express', status: 'processing' } };
+assert.equal((await status(paid.id, {})).state, 'pending');
+assert.equal(retrieveParams.id, paid.id);
+assert.deepEqual(Array.from(retrieveParams.expand), ['payment_intent']);
+assert.equal(orders.length, 1, 'processing does not create paid records');
+retrievedSession = { ...retrievedSession, payment_intent: { id: 'pi_test_express', status: 'requires_payment_method' } };
+assert.equal((await status(paid.id, {})).state, 'not_paid');
+retrievedSession = { ...retrievedSession, status: 'expired' };
+assert.equal((await status(paid.id, {})).state, 'not_paid');
+retrievedSession = { ...retrievedSession, status: 'open' };
+assert.equal((await status(paid.id, {})).state, 'confirming');
+retrievedSession = { ...paid, status: 'complete', payment_intent: { id: 'pi_test_express', status: 'succeeded' } };
+assert.equal((await status(paid.id, {})).state, 'paid');
+assert.equal(orders.length, 1, 'return and webhook do not double-record');
+retrievedSession = { ...retrievedSession, metadata: { origin: 'https://other.example.test' } };
+await assert.rejects(status(paid.id, {}), /belongs to another store/);
+console.log('PASS: Dashboard-driven methods; redirect contact guard; confirmed-only completion; pending/failed/expired return states.');

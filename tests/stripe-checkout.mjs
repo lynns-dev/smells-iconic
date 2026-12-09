@@ -54,4 +54,4 @@ assert.equal(sessionParams.ui_mode,'elements');assert.ok(sessionParams.return_ur
 
 assert.equal(sessionOptions.apiVersion,'2026-10-28.endive');console.log('PASS embedded session request explicitly pins compatible API version');
 
-assert.equal(JSON.stringify(sessionParams.allowed_payment_method_types),'["card","link"]');assert.equal(sessionParams.payment_method_types,undefined);console.log('PASS current API card and express Link allowed method filter');
+assert.equal(sessionParams.allowed_payment_method_types,undefined);assert.equal(sessionParams.payment_method_types,undefined);console.log('PASS current API uses Dashboard payment methods');
