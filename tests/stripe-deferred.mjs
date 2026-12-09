@@ -40,7 +40,9 @@ async function pump(){for(let i=0;i<10;i++){cursor=0;effects=[];walk(mod.namespa
 await pump();
 assert.equal(paymentMounts,1);assert.equal(requests.length,1);assert.equal(ready,true);
 assert.equal(requests[0].checkoutFlow,'delivery');assert.equal(requests[0].email,undefined);assert.equal(requests[0].shipping,undefined);
-assert.equal(options[0].wallets.link,undefined,'Link is not suppressed in the payment form');
+assert.equal(options[0].wallets,undefined,'leave wallet eligibility to Stripe');
+assert.equal(options[0].layout.type,'accordion');
+assert.equal(options[0].layout.visibleAccordionItemsCount,0,'all eligible choices are visible');
 await props.submitRef.current();assert.equal(payments.length,0);assert.match(error,/complete shipping address/);
 const originalSubmit=props.submitRef.current;
 payload={...payload,email:'test@example.test',shipping:{name:'Test Person',address:'50 Test',city:'San Juan',state:'CA',zip:'00901'}};

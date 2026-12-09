@@ -17,7 +17,7 @@ const stripeAddress = (a = {}) => ({
   },
 });
 
-export default function DeferredStripePayment({ getPayload, getBillingAddress, submitRef, onReady, onBusy, onError, disabled }) {
+export default function DeferredStripePayment({ getPayload, getBillingAddress, submitRef, onReady, onBusy, onError, disabled, walletMounted }) {
   const mount = React.useRef(null);
   const latest = React.useRef(null);
   const control = React.useRef(null);
@@ -35,7 +35,7 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
   React.useEffect(() => {
     let closed = false;
     let payment;
-    const myControl = { key, actions: null, updates: Promise.resolve(), savedPhone: '' };
+    const myControl = { key, actions: null, updates: Promise.resolve(), savedPhone: '', email: null, shippingKey: '' };
     control.current = myControl;
     submitRef.current = null;
     latest.current.onReady(false);
@@ -89,9 +89,10 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
       };
       checkTotal();
       payment = sdk.createPaymentElement({
-        layout: 'tabs', fields: { billingDetails: { name: 'never', address: 'never' } },
-        // The express element above the form handles eligible Apple/Google wallets.
-        ...(process.env.NEXT_PUBLIC_STRIPE_EXPRESS_EARLY_ENABLED !== 'false' ? { wallets: { applePay: 'never', googlePay: 'never' } } : {}),
+        // Show every eligible Stripe method without a separate More menu.
+        // A shortcut in the express row isn't a prerequisite for availability.
+        layout: { type: 'accordion', defaultCollapsed: false, radios: 'if_multiple', visibleAccordionItemsCount: 0 },
+        fields: { billingDetails: { name: 'never', address: 'never' } },
       });
       payment.on('loaderror', e => fail(e.error?.message || 'Payment fields could not connect. Please retry.'));
       payment.on('ready', () => {
@@ -139,13 +140,24 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
       };
       payment.mount(mount.current);
     }
-    open().catch(e => fail(e.message || 'Could not connect payment fields.'));
+    let started = false;
+    const start = () => {
+      if (closed || started) return;
+      started = true;
+      open().catch(e => fail(e.message || 'Could not connect payment fields.'));
+    };
+    // Give Express first use of Stripe's wallet initialization on cold loads.
+    // The card form still starts if the optional wallet request is slow.
+    const fallback = walletMounted ? setTimeout(start, 1550) : null;
+    if (walletMounted) walletMounted.then(start);
+    else start();
     return () => {
       closed = true;
+      clearTimeout(fallback);
       payment?.destroy();
       submitRef.current = null;
     };
-  }, [key, retry, submitRef]);
+  }, [key, retry, submitRef, walletMounted]);
 
   // Update Stripe's eligibility without replacing the mounted card fields.
   React.useEffect(() => {
