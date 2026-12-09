@@ -1,3 +1,4 @@
+import LiveShopChatAdmin from '../../components/LiveShopChatAdmin';
 import React from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
@@ -446,6 +447,7 @@ export default function AdminDashboard() {
 
         {tab === 'orders' && <OrdersTab refreshKey={refreshKey} />}
         {tab === 'visitors' && <VisitorsTab refreshKey={refreshKey} />}
+        {tab === 'live-chat' && <LiveShopChatAdmin />}
         {tab === 'subscribers' && <SubscribersTab refreshKey={refreshKey} />}
         {/* Paths to purchase (components/PathsTree.jsx, lib/journeys.js). */}
         {tab === 'paths' && (
@@ -932,6 +934,7 @@ const ADMIN_TABS = [
   ['dashboard', 'Dashboard'],
   ['orders', 'Orders'],
   ['visitors', 'Visitors'],
+  ['live-chat', 'Live Chat'],
   ['subscribers', 'Subscribers'],
   ['reviews', 'Reviews'],
   ['discounts', 'Discounts'],

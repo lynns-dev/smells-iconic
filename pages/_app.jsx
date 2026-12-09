@@ -1,3 +1,4 @@
+import LiveShopChat from '../components/LiveShopChat';
 import React from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
@@ -183,6 +184,7 @@ export default function App({ Component, pageProps }) {
         <title key="title">Smells Iconic — Smell like the main character</title>
       </Head>
       <Tracking />
+      <LiveShopChat />
       <div key={router.asPath} className="page-fade">
         <Component {...pageProps} />
       </div>
