@@ -24,7 +24,7 @@ export default async function handler(req,res) {
       ? {kind:'team',message:msg('team',cleanText(text),messageId)}
       : action==='take'
         ? {kind:'take',joined:msg('notice','A member of the shop team has joined the chat.')}
-        : {kind:'resume',resumed:msg('notice','The shopping assistant can help with product and shipping questions again.')};
+        : {kind:'resume',resumed:msg('notice','Shop Bestie is back to help with product and shipping questions.')};
     const result=await mutate(room,op);
     if(!result)return res.status(404).json({error:'This conversation has expired.'});
     return res.json({selected:result});
