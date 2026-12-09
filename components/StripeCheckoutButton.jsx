@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { paymentFetch } from '../lib/paymentFetch';
 import { T } from '../lib/theme';
 let stripeScript;
-function loadStripe() {
+export function loadStripe() {
   if (window.Stripe) return Promise.resolve(window.Stripe);
   if (!stripeScript) stripeScript = new Promise((resolve, reject) => {
     const script = document.createElement('script');
