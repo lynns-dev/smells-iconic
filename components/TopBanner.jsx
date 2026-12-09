@@ -1,6 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { T } from '../lib/theme';
-import { christmasBodySprayDeliveryActive, CHRISTMAS_BODY_SPRAY_COPY } from '../lib/bodySprayPolicy';
 
 // Thin reassurance strip above the nav on every storefront page: two
 // columns with an icon each. Same icons as the checkout's reassurance row.
@@ -23,17 +22,9 @@ function ReturnIcon() {
 }
 
 export default function TopBanner() {
-  const [holidayDelivery, setHolidayDelivery] = useState(false);
-  useEffect(() => {
-    const refresh = () => setHolidayDelivery(christmasBodySprayDeliveryActive());
-    refresh();
-    const timer = setInterval(refresh, 30_000);
-    return () => clearInterval(timer);
-  }, []);
-
   return (
     <>
-    {holidayDelivery && <div style={{ ...styles.promo, lineHeight: 1.45 }}>{CHRISTMAS_BODY_SPRAY_COPY}</div>}
+    <div style={styles.promo}>15% off with code <strong>JINGLE15</strong></div>
     <div className="top-banner" style={styles.bar}>
       <div className="top-banner-item" style={styles.item}><ShipIcon /><span>$5 Flat-Rate Shipping</span></div>
       <div className="top-banner-item" style={styles.item}><ReturnIcon /><span>45-Day Money-Back Guarantee</span></div>
