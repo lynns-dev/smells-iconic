@@ -13,7 +13,7 @@ export default async function handler(req,res) {
     if(req.method==='GET'){
       const enabled=await isEnabled();
       const id=typeof req.query.room==='string' && roomIdPattern.test(req.query.room)?req.query.room:null;
-      return res.json({enabled,...(enabled?await inbox(id):{visitors:[],selected:null})});
+      return res.json({enabled,...await inbox(id)});
     }
     const {action,room,text,messageId,enabled}=req.body || {};
     if(action==='set-enabled' && typeof enabled==='boolean'){await enable(enabled);return res.json({enabled});}

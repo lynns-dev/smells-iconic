@@ -70,8 +70,8 @@ export default function LiveShopChatAdmin(){
       {data && <button type="button" aria-label={data.enabled?'Turn Live Chat off':'Turn Live Chat on'} onClick={()=>mutate('set-enabled',{enabled:!data.enabled})} disabled={busy} style={data.enabled?b:primary}>{data.enabled?'Turn off':'Turn on'}</button>}
     </div>
     {error && <p role="alert" style={{color:'#8a3329'}}>{error}</p>}
-    {data?.enabled && <>
-      <p style={{color:'#645b56'}}>Automatic greetings are on for engaged visitors. No gifts or discounts are issued from chat.</p>
+    {data && (data.enabled || data.visitors.length > 0) && <>
+      <p style={{color:'#645b56'}}>{data.enabled ? 'Automatic greetings are on for engaged visitors.' : 'Chat is off. You can still read recent conversations.'} No gifts or discounts are issued from chat.</p>
       <div className="live-shop-chat-columns">
         <aside style={box} aria-label="Visitors and chats">
           <strong>{online} online</strong>
@@ -89,8 +89,8 @@ export default function LiveShopChatAdmin(){
             <div style={{display:'flex',gap:5,justifyContent:'space-between',alignItems:'center',flexWrap:'wrap'}}>
               <strong>{modeName[selected.mode]} · {selected.online?'Shopper online':'Shopper away'}</strong>
               <div style={{display:'flex',gap:5}}>
-                {selected.mode!=='team' && <button style={primary} type="button" disabled={busy} onClick={()=>mutate('take')}>Take over</button>}
-                {selected.mode!=='auto' && <button style={b} type="button" disabled={busy} onClick={()=>mutate('resume')}>Resume assistant</button>}
+                {selected.mode!=='team' && <button style={primary} type="button" disabled={busy || !data.enabled} onClick={()=>mutate('take')}>Take over</button>}
+                {selected.mode!=='auto' && <button style={b} type="button" disabled={busy || !data.enabled} onClick={()=>mutate('resume')}>Resume assistant</button>}
               </div>
             </div>
             <div ref={log} role="log" aria-label="Conversation" aria-live="polite" style={{minHeight:115,maxHeight:320,overflowY:'auto',marginTop:10}}>
@@ -99,7 +99,7 @@ export default function LiveShopChatAdmin(){
             </div>
             <form onSubmit={reply} style={{display:'flex',alignItems:'stretch',marginTop:9,gap:6}}>
               <textarea rows={2} aria-label="Message to shopper" maxLength={700} placeholder="Type a message" value={draft} onChange={e=>{setDraft(e.target.value);messageId.current=null;}} style={{...b,flex:1,minWidth:0,textAlign:'left'}}/>
-              <button type="submit" disabled={busy || !draft.trim()} style={primary}>{selected.mode==='team'?'Send':'Take over & send'}</button>
+              <button type="submit" disabled={busy || !data.enabled || !draft.trim()} style={primary}>{selected.mode==='team'?'Send':'Take over & send'}</button>
             </form>
           </>}
         </div>
