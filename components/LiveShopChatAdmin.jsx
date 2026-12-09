@@ -5,7 +5,7 @@ const endpoint='/api/admin/live-shop-chat';
 const b={border:'1px solid #c8bbb2',borderRadius:8,background:'#fff',color:'#251d1a',padding:'8px 12px',cursor:'pointer',font:'inherit'};
 const primary={...b,background:shopChat.color,color:'#fff',borderColor:shopChat.color};
 const box={border:'1px solid #e3dcd7',borderRadius:12,padding:12,minWidth:0,background:'#fff'};
-const modeName={auto:'Assistant',waiting:'Wants team',team:'Shop team'};
+const modeName={auto:'Shop Bestie',waiting:'Wants team',team:'Shop team'};
 
 export default function LiveShopChatAdmin(){
   const [data,setData]=React.useState(null),[id,setId]=React.useState(''),[draft,setDraft]=React.useState('');
@@ -66,7 +66,7 @@ export default function LiveShopChatAdmin(){
   return <section aria-label={shopChat.brand+' Live Chat'} style={{fontFamily:'system-ui,sans-serif',color:'#251d1a',fontSize:13}}>
     <div style={{display:'flex',gap:12,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',marginBottom:12}}>
       <div><strong>{data ? (data.enabled?'Live Chat on':'Live Chat off') : 'Loading Live Chat…'}</strong>
-        <div style={{marginTop:4,color:'#645b56'}}>Read the assistant’s chats, choose an active visitor, or take over a conversation.</div></div>
+        <div style={{marginTop:4,color:'#645b56'}}>Read Shop Bestie’s chats, choose an active visitor, or take over a conversation.</div></div>
       {data && <button type="button" aria-label={data.enabled?'Turn Live Chat off':'Turn Live Chat on'} onClick={()=>mutate('set-enabled',{enabled:!data.enabled})} disabled={busy} style={data.enabled?b:primary}>{data.enabled?'Turn off':'Turn on'}</button>}
     </div>
     {error && <p role="alert" style={{color:'#8a3329'}}>{error}</p>}
@@ -90,7 +90,7 @@ export default function LiveShopChatAdmin(){
               <strong>{modeName[selected.mode]} · {selected.online?'Shopper online':'Shopper away'}</strong>
               <div style={{display:'flex',gap:5}}>
                 {selected.mode!=='team' && <button style={primary} type="button" disabled={busy || !data.enabled} onClick={()=>mutate('take')}>Take over</button>}
-                {selected.mode!=='auto' && <button style={b} type="button" disabled={busy || !data.enabled} onClick={()=>mutate('resume')}>Resume assistant</button>}
+                {selected.mode!=='auto' && <button style={b} type="button" disabled={busy || !data.enabled} onClick={()=>mutate('resume')}>Resume Shop Bestie</button>}
               </div>
             </div>
             <div ref={log} role="log" aria-label="Conversation" aria-live="polite" style={{minHeight:115,maxHeight:320,overflowY:'auto',marginTop:10}}>

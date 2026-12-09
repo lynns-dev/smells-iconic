@@ -11,7 +11,7 @@ export function LiveShopChatMessages({messages=[], own}) {
   return <div style={{display:'grid',gap:10}}>
     {messages.map(m=>{
       const mine=m.role===own;
-      const label={assistant:'Shopping assistant',team:'Shop team',visitor:'Shopper',notice:''}[m.role];
+      const label={assistant:'Shop Bestie',team:'Shop team',visitor:'Shopper',notice:''}[m.role];
       return <div key={m.id} style={{background:mine?'#f0e9e4':m.role==='notice'?'transparent':'#f7f4f1',padding:m.role==='notice'?'3px 0':'9px 11px',borderRadius:12,marginLeft:mine?'18%':0,marginRight:mine?0:'8%',whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>
         {label && <div style={{fontWeight:700,fontSize:11,marginBottom:4}}>{label}</div>}
         <div style={{fontSize:13,lineHeight:1.42}}>{m.text}</div>
@@ -120,11 +120,11 @@ export default function LiveShopChat() {
       <button type="button" onClick={()=>toggle(true)} style={{flex:1,textAlign:'left',background:'none',border:0,color:neutral,padding:2,font:'inherit',cursor:'pointer'}}>{latest.role==='team'?'New message from the shop team':latest.text}</button>
       <button type="button" onClick={()=>setDismissed(true)} aria-label="Dismiss chat greeting" style={{...pill,padding:'0 6px',height:24}}>×</button>
     </div>}
-    {!open && <button ref={launcher} type="button" aria-expanded={false} aria-controls="shop-chat-panel" style={{...button,boxShadow:'0 4px 18px #23100035'}} onClick={()=>toggle(true)}>Chat</button>}
-    {open && <section id="shop-chat-panel" role="dialog" aria-label={shopChat.brand+' shopping chat'} onKeyDown={e=>{if(e.key==='Escape')toggle(false);}} style={{width:'min(338px,calc(100vw - 24px))',height:'min(470px,calc(100dvh - 34px))',display:'flex',flexDirection:'column',background:'#fff',border:'1px solid #e7dfda',borderRadius:17,overflow:'hidden',boxShadow:'0 7px 35px #23100033'}}>
+    {!open && <button ref={launcher} type="button" aria-expanded={false} aria-controls="shop-chat-panel" style={{...button,boxShadow:'0 4px 18px #23100035'}} onClick={()=>toggle(true)} aria-label="Open Shop Bestie chat">Shop Bestie</button>}
+    {open && <section id="shop-chat-panel" role="dialog" aria-label={shopChat.brand+' Shop Bestie'} onKeyDown={e=>{if(e.key==='Escape')toggle(false);}} style={{width:'min(338px,calc(100vw - 24px))',height:'min(470px,calc(100dvh - 34px))',display:'flex',flexDirection:'column',background:'#fff',border:'1px solid #e7dfda',borderRadius:17,overflow:'hidden',boxShadow:'0 7px 35px #23100033'}}>
       <header style={{background:shopChat.color,color:'#fff',padding:'10px 13px',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
-        <div><strong>{shopChat.brand}</strong><div style={{fontSize:11}}>{room?.mode==='team'?'Shop team':room?.mode==='waiting'?'Waiting for the shop team':'Automated shopping assistant'}</div></div>
-        <button type="button" style={{...pill,padding:'5px 9px'}} onClick={()=>toggle(false)} aria-label="Close chat">×</button>
+        <div><strong>{shopChat.brand}</strong><div style={{fontSize:11}}>{room?.mode==='team'?'Shop team':room?.mode==='waiting'?'Waiting for the shop team':'Virtual helper'}</div></div>
+        <button type="button" style={{...pill,padding:'5px 9px'}} onClick={()=>toggle(false)} aria-label="Close Shop Bestie chat">×</button>
       </header>
       <div role="log" aria-live="polite" ref={region} style={{padding:11,overflowY:'auto',flex:'1 1 auto'}}>
         <LiveShopChatMessages messages={room?.messages} own="visitor"/>
