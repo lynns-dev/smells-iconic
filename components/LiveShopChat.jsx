@@ -23,7 +23,8 @@ export function LiveShopChatMessages({messages=[], own}) {
   </div>;
 }
 export default function LiveShopChat() {
-  const {pathname}=useRouter();
+  const {pathname,asPath}=useRouter();
+  const visiblePath=asPath?.split(/[?#]/,1)[0];
   const allowed=!/^\/(?:admin|api|success|birthday)(?:\/|$|[^/]*)/.test(pathname) && pathname!=='/404' && pathname!=='/500';
   const [enabled,setEnabled]=React.useState(false),[open,setOpen]=React.useState(false),[ready,setReady]=React.useState(false);
   const [room,setRoom]=React.useState(null),[draft,setDraft]=React.useState(''),[error,setError]=React.useState('');
@@ -83,7 +84,7 @@ export default function LiveShopChat() {
       for(const e of ['pointerdown','keydown','scroll'])window.removeEventListener(e,touched);
       document.removeEventListener('visibilitychange',ping);
     };
-  },[enabled,allowed,pathname,open,send]);
+  },[enabled,allowed,pathname,visiblePath,open,send]);
 
   React.useEffect(()=>{
     const latest=room?.messages?.at(-1);
