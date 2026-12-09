@@ -5,30 +5,41 @@ import { paymentFetch } from '../lib/paymentFetch';
 import { T } from '../lib/theme';
 import { canConfirmWalletShipping } from '../lib/stripeExpressCheckout';
 
-export default function ExpressStripeCheckout({ amount, items, discountCode, freeShipping, getContext, disabled, onBusy, onAvailable }) {
+export default function ExpressStripeCheckout({ amount, items, discountCode, freeShipping, getContext, disabled, onBusy, onAvailable, onSettled }) {
   const [available, setAvailable] = React.useState(false);
   const [error, setError] = React.useState('');
   const mount = React.useRef(null);
   const latest = React.useRef(null);
   const key = JSON.stringify([amount, items.map(i => [i.id, i.quantity, i.price]), discountCode, freeShipping]);
-  latest.current = { key, amount, items, discountCode, freeShipping, getContext, disabled, onBusy, onAvailable };
+  latest.current = { key, amount, items, discountCode, freeShipping, getContext, disabled, onBusy, onAvailable, onSettled };
 
   React.useEffect(() => {
     const pk = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
-    if (!pk || process.env.NEXT_PUBLIC_STRIPE_EXPRESS_EARLY_ENABLED === 'false') return;
     const order = latest.current;
-    if (!order.items.length || !Number.isFinite(order.amount) || order.amount <= 0) return;
+    if (!pk || process.env.NEXT_PUBLIC_STRIPE_EXPRESS_EARLY_ENABLED === 'false' ||
+        !order.items.length || !Number.isFinite(order.amount) || order.amount <= 0) {
+      order.onSettled?.();
+      return;
+    }
     let closed = false;
     let confirming = false;
     let express;
+    let measureTimer;
     setAvailable(false);
     setError('');
     order.onAvailable?.(false);
 
-    async function initialize() {
+    const settled = shown => {
+      if (closed || latest.current.key !== key) return;
+      setAvailable(shown);
+      latest.current.onAvailable?.(shown);
+      latest.current.onSettled?.();
+    };
+
+    async function initialize(existingSecret) {
       const Stripe = await loadStripe();
       if (closed || latest.current.key !== key) return;
-      const data = await paymentFetch('/api/stripe/session', {
+      const data = existingSecret ? null : await paymentFetch('/api/stripe/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -38,25 +49,40 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
           experimentDevice: window.matchMedia('(max-width: 760px)').matches ? 'mobile' : 'desktop',
         }),
       });
-      if (!data.ok || closed || latest.current.key !== key) return;
-      const { clientSecret } = await data.json();
-      if (!clientSecret || closed || !mount.current || latest.current.key !== key) return;
+      if (closed || latest.current.key !== key) return;
+      if (data && !data.ok) { settled(false); return; }
+      const clientSecret = existingSecret || (await data.json()).clientSecret;
+      if (closed || !mount.current || latest.current.key !== key) return;
+      if (!clientSecret) { settled(false); return; }
       const sdk = Stripe(pk).initCheckoutElementsSdk({ clientSecret });
       const loaded = await sdk.loadActions();
-      if (loaded.type !== 'success' || closed || !mount.current || latest.current.key !== key) return;
+      if (closed || !mount.current || latest.current.key !== key) return;
+      if (loaded.type !== 'success') { settled(false); return; }
       express = sdk.createExpressCheckoutElement({ buttonHeight: 48, layout: { maxColumns: 3, maxRows: 2 } });
       express.on('ready', event => {
         if (closed || latest.current.key !== key) return;
         const methods = event.availablePaymentMethods;
         const shown = Object.values(methods || {}).some(value => value === true);
-        setAvailable(shown);
-        latest.current.onAvailable?.(shown);
+        if (!shown) { settled(false); return; }
+        // Stripe can report eligible methods before producing a visible row.
+        // Retry one empty mount with the same Session, never after a click.
+        const checkRow = (retryIfEmpty = true) => {
+          if (closed || latest.current.key !== key || confirming) return;
+          const frame = mount.current?.querySelector('iframe[title="Secure express checkout frame"]') || mount.current?.querySelector('iframe');
+          if (frame?.getBoundingClientRect().height >= 24) { settled(true); return; }
+          if (retryIfEmpty) {
+            measureTimer = setTimeout(() => checkRow(false), 450);
+            return;
+          }
+          if (existingSecret) { settled(false); return; }
+          express?.destroy();
+          express = undefined;
+          initialize(clientSecret).catch(() => settled(false));
+        };
+        clearTimeout(measureTimer);
+        measureTimer = setTimeout(checkRow, 100);
       });
-      express.on('loaderror', () => {
-        if (closed) return;
-        setAvailable(false);
-        latest.current.onAvailable?.(false);
-      });
+      express.on('loaderror', () => settled(false));
       express.on('confirm', async event => {
         if (closed || confirming || latest.current.disabled || latest.current.key !== key) {
           event.paymentFailed?.({ reason: 'fail' });
@@ -88,25 +114,27 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
 
     const timer = setTimeout(() => {
       initialize().catch(() => {
-        if (closed) return;
-        setAvailable(false);
-        latest.current.onAvailable?.(false);
+        settled(false);
       });
-    }, 350);
+    }, 150);
     return () => {
       closed = true;
       clearTimeout(timer);
+      clearTimeout(measureTimer);
       express?.destroy();
       if (confirming) order.onBusy?.(false);
     };
   }, [key]);
 
-  return <section aria-label="Express checkout" aria-hidden={!available} style={available ? { marginBottom: 20 } : { visibility: 'hidden', height: 0, overflow: 'hidden' }}>
+  // Stripe measures the host as it decides which buttons fit. Keep the
+  // pending mount measurable on cold loads without showing an empty row.
+  return <div style={{ position: 'relative' }}><section aria-label="Express checkout" aria-hidden={!available}
+    style={available ? { marginBottom: 20 } : { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, pointerEvents: 'none' }}>
     <p style={{ fontSize: 12, color: T.soft, textAlign: 'center', margin: '0 0 10px' }}>Express checkout</p>
-    <div ref={mount} />
+    <div ref={mount} style={{ minHeight: 48 }} />
     {error && <p role="alert" style={{ margin: '8px 0', color: '#a13d2b' }}>{error}</p>}
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 14, color: T.soft, fontSize: 12 }}>
       <span style={{ flex: 1, height: 1, background: T.line }} /><span>OR</span><span style={{ flex: 1, height: 1, background: T.line }} />
     </div>
-  </section>;
+  </section></div>;
 }
