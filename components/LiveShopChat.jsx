@@ -1,3 +1,5 @@
+import {getVisitorId} from '../lib/session';
+import {IDLE_LIMIT_MS} from '../lib/presence';
 import React from 'react';
 import {useRouter} from 'next/router';
 import {shopChat} from '../lib/liveShopChatConfig';
@@ -22,7 +24,7 @@ export function LiveShopChatMessages({messages=[], own}) {
 }
 export default function LiveShopChat() {
   const {pathname}=useRouter();
-  const allowed=!/^\/(?:admin|api|success|birthday|checkout-)(?:\/|$|[^/]*)/.test(pathname) && pathname!=='/404' && pathname!=='/500';
+  const allowed=!/^\/(?:admin|api|success|birthday)(?:\/|$|[^/]*)/.test(pathname) && pathname!=='/404' && pathname!=='/500';
   const [enabled,setEnabled]=React.useState(false),[open,setOpen]=React.useState(false),[ready,setReady]=React.useState(false);
   const [room,setRoom]=React.useState(null),[draft,setDraft]=React.useState(''),[error,setError]=React.useState('');
   const [busy,setBusy]=React.useState(false),[dismissed,setDismissed]=React.useState(false);
@@ -49,7 +51,7 @@ export default function LiveShopChat() {
     if(!enabled || !allowed)return Promise.resolve(null);
     const go=async()=>{
       const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-        action,path:window.location.pathname,engaged:engagedRef.current && Date.now()-lastAction.current<90000,opened:openRef.current,...payload,
+        action,path:window.location.pathname,visit:getVisitorId(),engaged:engagedRef.current && Date.now()-lastAction.current<90000,opened:openRef.current,...payload,
       })});
       const data=await response.json().catch(()=>({}));
       if(!response.ok)throw Error(data.error || 'Chat is temporarily unavailable.');
@@ -70,7 +72,7 @@ export default function LiveShopChat() {
     const touched=(event)=>{if(event?.isTrusted)engagedRef.current=true;lastAction.current=Date.now();};
     const ping=()=>{
       if(document.visibilityState!=='visible' || running.current)return;
-      if(openRef.current || Date.now()-lastAction.current<90000)send('ping').catch(()=>{});
+      if(openRef.current || Date.now()-lastAction.current<IDLE_LIMIT_MS)send('ping').catch(()=>{});
     };
     touched(); ping();
     const ticker=setInterval(ping,openRef.current ? 4500 : 10500);
@@ -114,7 +116,7 @@ export default function LiveShopChat() {
 
   const hasVisitor=room?.messages?.some(m=>m.role==='visitor');
   const latest=room?.messages?.at(-1);
-  const nudge=!open && !dismissed && !!latest && (latest.role==='team' || (pathname!=='/checkout' && !hasVisitor && latest.role==='assistant'));
+  const nudge=!open && !dismissed && !!latest && (latest.role==='team' || (!pathname.startsWith('/checkout') && !hasVisitor && latest.role==='assistant'));
   return <div style={{position:'fixed',left:'max(12px, env(safe-area-inset-left))',bottom:'max(12px, env(safe-area-inset-bottom))',zIndex:70,color:neutral,fontFamily:'system-ui,sans-serif',fontSize:13}}>
     {nudge && <div style={{maxWidth:'min(260px,calc(100vw - 28px))',background:'#fff',border:'1px solid #e7dfda',borderRadius:13,padding:'9px 11px',marginBottom:7,boxShadow:'0 4px 18px #23100018',display:'flex',gap:6}}>
       <button type="button" onClick={()=>toggle(true)} style={{flex:1,textAlign:'left',background:'none',border:0,color:neutral,padding:2,font:'inherit',cursor:'pointer'}}>{latest.role==='team'?'New message from the shop team':latest.text}</button>

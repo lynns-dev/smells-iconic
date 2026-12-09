@@ -11,16 +11,22 @@ export default function LiveShopChatAdmin(){
   const [data,setData]=React.useState(null),[id,setId]=React.useState(''),[draft,setDraft]=React.useState('');
   const [busy,setBusy]=React.useState(false),[error,setError]=React.useState('');
   const request=React.useRef(0), identity=React.useRef(''), changing=React.useRef(false), messageId=React.useRef(null);
-  const log=React.useRef(null), last=React.useRef('');
+  const log=React.useRef(null), last=React.useRef(''), otherChecked=React.useRef(0);
   const refresh=React.useCallback(async room=>{
     if(changing.current)return;
     const version=++request.current;
     try{
-      const r=await fetch(endpoint+(room?'?room='+encodeURIComponent(room):''),{cache:'no-store'});
+      const includePresence=Date.now()-otherChecked.current>12000;
+      const params=new URLSearchParams();
+      if(room)params.set('room',room);
+      if(includePresence)params.set('presence','1');
+      const search=params.toString();
+      const r=await fetch(endpoint+(search?'?'+search:''),{cache:'no-store'});
       if(!r.ok)throw Error(r.status===401?'Sign in to open Live Chat.':'Live Chat is temporarily unavailable.');
       const result=await r.json();
       if(version===request.current && room===identity.current){
-        setData(result);
+        if(includePresence)otherChecked.current=Date.now();
+        setData(previous=>({...result,otherOnline:result.otherOnline ?? previous?.otherOnline ?? []}));
         if(!changing.current)setError('');
       }
     }catch(e){if(version===request.current && room===identity.current)setError(e.message);}
@@ -63,6 +69,8 @@ export default function LiveShopChatAdmin(){
 
   const selected=data?.selected?.id===id ? data.selected : null;
   const online=data?.visitors?.filter(v=>v.online).length || 0;
+  const readyKeys=new Set(data?.visitors?.filter(v=>v.online && v.presence).map(v=>v.presence)||[]);
+  const other=(data?.otherOnline||[]).filter(v=>!readyKeys.has(v.key));
   return <section aria-label={shopChat.brand+' Live Chat'} style={{fontFamily:'system-ui,sans-serif',color:'#251d1a',fontSize:13}}>
     <div style={{display:'flex',gap:12,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',marginBottom:12}}>
       <div><strong>{data ? (data.enabled?'Live Chat on':'Live Chat off') : 'Loading Live Chat…'}</strong>
@@ -74,20 +82,28 @@ export default function LiveShopChatAdmin(){
       <p style={{color:'#645b56'}}>{data.enabled ? 'Automatic greetings are on for engaged visitors.' : 'Chat is off. You can still read recent conversations.'} No gifts or discounts are issued from chat.</p>
       <div className="live-shop-chat-columns">
         <aside style={box} aria-label="Visitors and chats">
-          <strong>{online} online</strong>
-          {data.visitors.length===0 && <p>No active shoppers or recent chats yet.</p>}
+          <strong>{online} ready to chat</strong>
+          {data.visitors.length===0 && other.length===0 && <p>No active shoppers or recent chats yet.</p>}
           <div style={{maxHeight:512,overflowY:'auto',display:'grid',gap:6,marginTop:8}}>
             {data.visitors.map(v=><button key={v.id} type="button" aria-pressed={v.id===id} onClick={()=>choose(v.id)} style={{...b,textAlign:'left',background:v.id===id?'#f5ede8':'#fff',width:'100%'}}>
               <div><strong>Shopper {v.id.slice(-5).toUpperCase()}</strong> · {v.online?'Online':'Away'} · {modeName[v.mode]}</div>
+              <div style={{fontSize:11,marginTop:3,color:'#645b56'}}>{v.location || 'Location unavailable'}{v.location ? ' · approximate' : ''}</div>
               <div style={{fontSize:11,marginTop:4,color:'#645b56',overflowWrap:'anywhere'}}>{v.page || '/'}{v.last ? ' · '+v.last.text.slice(0,85) : ''}</div>
             </button>)}
           </div>
+          {data.enabled && other.length>0 && <div aria-label="Online without chat connection" style={{marginTop:12}}>
+            <strong>{other.length} online without chat</strong>
+            <p style={{fontSize:11,color:'#645b56',margin:'4px 0 8px'}}>These visitors are in the store’s Live view but haven’t connected to chat, often because they opened the page before it was added. They can receive messages after the chat loads.</p>
+            {other.map(v=><div key={v.key} style={{fontSize:12,margin:'5px 0'}}>Shopper {v.key.slice(-5).toUpperCase()} · {v.location || 'Location unavailable'}</div>)}
+          </div>}
         </aside>
         <div style={box}>
           {!selected && <p>{id?'Opening chat…':'Select a shopper to read the conversation or send a greeting.'}</p>}
           {selected && <>
             <div style={{display:'flex',gap:5,justifyContent:'space-between',alignItems:'center',flexWrap:'wrap'}}>
-              <strong>{modeName[selected.mode]} · {selected.online?'Shopper online':'Shopper away'}</strong>
+              <div><strong>{modeName[selected.mode]} · {selected.online?'Shopper online':'Shopper away'}</strong>
+                <div style={{fontSize:11,color:'#645b56',marginTop:4}}>{selected.location || 'Location unavailable'}{selected.location?' · approximate':''}</div>
+              </div>
               <div style={{display:'flex',gap:5}}>
                 {selected.mode!=='team' && <button style={primary} type="button" disabled={busy || !data.enabled} onClick={()=>mutate('take')}>Take over</button>}
                 {selected.mode!=='auto' && <button style={b} type="button" disabled={busy || !data.enabled} onClick={()=>mutate('resume')}>Resume Shop Bestie</button>}
