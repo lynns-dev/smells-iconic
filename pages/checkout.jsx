@@ -425,10 +425,7 @@ export default function CheckoutPage() {
     return () => { active = false; clearTimeout(timer); controller.abort(); };
   }, [promoEligible, applyDiscount]);
 
-  const editDiscountCode = (code) => {
-    setPromoDismissed(true);
-    setDiscountCode(code);
-  };
+  const editDiscountCode = setDiscountCode;
   const clearDiscount = React.useCallback(() => {
     setPromoDismissed(true);
     clearCartDiscount();
@@ -674,11 +671,13 @@ export default function CheckoutPage() {
     const code = typeof codeArg === 'string' ? codeArg : discountCode;
     if (!code.trim()) return null;
     setError(current => /discount|promo.*code/i.test(current) ? '' : current);
-    setPromoDismissed(true);
     setDiscountMessage('Checking…');
-    const data = await applyDiscount(code);
+    const data = await applyDiscount(code, { checkoutFallback: true });
     if (data.valid) {
-      setDiscountMessage(`Code "${data.code}" applied.`);
+      setDiscountCode('');
+      setDiscountMessage(data.retainedCode
+        ? 'Your best available discount is already applied.'
+        : data.checkoutFallback ? `${data.value}% checkout discount applied.` : `Code "${data.code}" applied.`);
     } else if (data.error) {
       setDiscountMessage('Could not check that code — please try again.');
     } else {
