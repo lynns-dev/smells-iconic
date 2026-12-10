@@ -154,7 +154,7 @@ function OrderItemList({ cart, setQty }) {
 // Items, discount code and totals — the mobile order summary, at the top of the page.
 function OrderSummaryPanel({
   cart, setQty, subtotal, discountTotal, codeDiscountAmount, appliedDiscount, shippingCost, addressEntered,
-  grandTotal, discountCode, setDiscountCode, discountMessage, setDiscountMessage,
+  grandTotal, shippingEstimate, discountCode, setDiscountCode, discountMessage, setDiscountMessage,
   clearDiscount, handleApplyDiscount, canApplyDiscount,
 }) {
   return (
@@ -170,7 +170,7 @@ function OrderSummaryPanel({
       <div style={{ marginTop: 16, paddingTop: 16, borderTop: `1px solid ${T.line}` }}>
         <Totals
           subtotal={subtotal} discountTotal={discountTotal} codeDiscountAmount={codeDiscountAmount}
-          appliedDiscount={appliedDiscount} shippingCost={shippingCost} addressEntered={addressEntered} grandTotal={grandTotal}
+          appliedDiscount={appliedDiscount} shippingCost={shippingCost} addressEntered={addressEntered} grandTotal={grandTotal} shippingEstimate={shippingEstimate}
         />
       </div>
     </div>
@@ -195,7 +195,7 @@ function ShippingMethod({ puertoRico, estimate, shippingCost, className, style }
   );
 }
 
-function Totals({ subtotal, discountTotal, codeDiscountAmount, appliedDiscount, shippingCost, addressEntered, grandTotal, big }) {
+function Totals({ subtotal, discountTotal, codeDiscountAmount, appliedDiscount, shippingCost, addressEntered, grandTotal, shippingEstimate, big }) {
   return (
     <>
       <div style={summaryRow}>
@@ -215,8 +215,16 @@ function Totals({ subtotal, discountTotal, codeDiscountAmount, appliedDiscount, 
         </div>
       )}
       <div style={summaryRow}>
-        <span style={{ color: T.soft }}>Shipping</span>
-        <span>{shippingCost === 0 ? 'Free' : `$${shippingCost.toFixed(2)}`}</span>
+        <span style={{ color: T.soft }}>
+          Shipping
+          {shippingEstimate && <small style={{ display: 'block', fontSize: 12, marginTop: 4 }} aria-live="polite" data-testid="checkout-delivery-estimate">
+            Estimated delivery to {shippingEstimate.destination}: {shippingEstimate.short}.
+          </small>}
+          {shippingEstimate?.offshore && <small style={{ display: 'block', fontSize: 12, marginTop: 4 }}>
+            Mainland delivery estimates and holiday deadlines do not apply.
+          </small>}
+        </span>
+        <span style={{ flexShrink: 0 }}>{shippingCost === 0 ? 'Free' : `$${shippingCost.toFixed(2)}`}</span>
       </div>
       <div style={{ ...summaryRow, borderTop: `1px solid ${T.line}`, paddingTop: big ? 16 : 12, marginTop: big ? 6 : 4 }}>
         <span style={{ fontFamily: T.sans, fontSize: big ? 18 : 17, fontWeight: big ? 400 : 700 }}>Total</span>
@@ -849,9 +857,6 @@ export default function CheckoutPage() {
           <AddressFields value={shipping} onChange={setShipping} idPrefix="ship" inputStyle={oneInput} simplified allowPuertoRico />
         </div>
         {shippingAddressError && shipping.zip.length >= 5 && shipping.state && <p role="alert">{shippingAddressError}</p>}
-        <h3 style={oneLabel}>Shipping method</h3>
-        <ShippingMethod puertoRico={puertoRico} estimate={deliveryEstimate} shippingCost={shippingCost}
-          style={{ border: '1px solid #b8b8b8', borderRadius: 6, padding: '13px 12px', background: '#fafafa', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }} />
       </section>
     </>;
     const paymentFields = (
@@ -879,7 +884,7 @@ export default function CheckoutPage() {
       {submitting ? 'Processing…' : 'Pay now'}
     </button>;
     return (
-      <OnePageCheckout total={grandTotal} summary={<OrderSummaryPanel cart={cart} setQty={setQty} {...totalsProps} {...discountProps} />}>
+      <OnePageCheckout total={grandTotal} summary={<OrderSummaryPanel cart={cart} setQty={setQty} {...totalsProps} {...discountProps} shippingEstimate={deliveryEstimate} />}>
         <div ref={formTopRef} />
         <form onSubmit={showPayment ? submitPayment : submitDelivery} style={{ position: 'relative' }}
           aria-label={singlePage ? undefined : showPayment ? 'Payment details' : 'Contact and delivery'}>
