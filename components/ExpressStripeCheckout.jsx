@@ -86,16 +86,21 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
           settled(false, 'not-eligible');
           return;
         }
-        // An eligible wallet can announce readiness before its row has a height.
-        const checkRow = (delay) => {
+        // Stripe can announce eligibility before its mobile/async iframe
+        // has expanded. Let it paint in a visible, in-flow host and wait
+        // for the actual row instead of rejecting an initial 0-height frame.
+        clearTimeout(mountTimer);
+        const checkRow = (remaining = 18) => {
           if (!thisMount() || confirming) return;
-          const frame = mount.current?.querySelector('iframe[title="Secure express checkout frame"]') || mount.current?.querySelector('iframe');
-          if (frame?.getBoundingClientRect().height >= 24) { settled(true); return; }
-          if (delay === null) { recover('invisible-frame'); return; }
+          const frames = [...(mount.current?.querySelectorAll('iframe') || [])];
+          const expressFrame = frames.find(frame => frame.title === 'Secure express checkout frame');
+          const candidates = expressFrame ? [expressFrame] : frames;
+          if (candidates.some(frame => frame.getBoundingClientRect().height >= 24)) { settled(true); return; }
+          if (!remaining) { recover('invisible-frame'); return; }
           clearTimeout(measureTimer);
-          measureTimer = setTimeout(() => checkRow(delay === 100 ? 450 : null), delay);
+          measureTimer = setTimeout(() => checkRow(remaining - 1), 125);
         };
-        checkRow(100);
+        checkRow();
       });
       element.on('loaderror', () => recover('frame-error'));
       element.on('confirm', async event => {
@@ -175,8 +180,9 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
     style={available || loading ? { marginBottom: 20 } : { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, pointerEvents: 'none' }}>
     <p style={{ fontSize: 12, color: T.soft, textAlign: 'center', margin: '0 0 10px' }}>Express checkout</p>
     <div style={{ position: 'relative', minHeight: 48 }}>
-      {loading && <p role="status" style={{ display: 'grid', placeItems: 'center', minHeight: 48, margin: 0, fontSize: 12, color: T.soft }}>Loading express options…</p>}
-      <div ref={mount} aria-hidden={!available} style={available ? { minHeight: 48 } : { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, pointerEvents: 'none', minHeight: 48 }} />
+      {loading && <p role="status" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', margin: 0,
+        pointerEvents: 'none', fontSize: 12, color: T.soft }}>Loading express options…</p>}
+      <div ref={mount} aria-hidden={!available && !loading} style={{ position: 'relative', minHeight: 48 }} />
     </div>
     {error && <p role="alert" style={{ margin: '8px 0', color: '#a13d2b' }}>{error}</p>}
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 14, color: T.soft, fontSize: 12 }}>

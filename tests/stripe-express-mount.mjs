@@ -68,7 +68,7 @@ async function fixture() {
     const tree = mod.namespace.default(props);
     const walk = node => {
       if (!node || typeof node !== 'object') return;
-      if (node.props?.ref) node.props.ref.current = {querySelector: () => frame};
+      if (node.props?.ref) node.props.ref.current = {querySelectorAll: () => frame ? [frame] : []};
       for (const child of node.props?.children || []) walk(child);
     };
     walk(tree);
@@ -95,9 +95,10 @@ assert.match(JSON.stringify(qa.render()), /Loading express options/);
 await qa.release();
 assert.equal(qa.counts.elements, 1);
 qa.handlers().ready({availablePaymentMethods: {amazonPay: true}});
-await qa.runTimer(100);
+for (let i = 0; i < 17; i++) await qa.runTimer(125);
 assert.equal(qa.counts.settled, 0);
-await qa.runTimer(450);
+assert.equal(qa.counts.elements, 1);
+await qa.runTimer(125);
 assert.equal(qa.counts.elements, 2);
 assert.equal(qa.counts.api, 1, 'the retry reuses the same Stripe session');
 qa.height(56);
@@ -108,6 +109,17 @@ await qa.handlers().confirm({});
 assert.equal(qa.counts.confirm, 1);
 qa.close();
 assert.equal(qa.counts.destroyed, 2);
+
+const delayed = await fixture();
+await delayed.release();
+delayed.handlers().ready({availablePaymentMethods: {amazonPay: true}});
+for (let i = 0; i < 12; i++) await delayed.runTimer(125);
+delayed.height(56);
+await delayed.runTimer(125);
+assert.equal(delayed.counts.elements, 1, 'a slow valid frame was not destroyed early');
+assert.equal(delayed.counts.settled, 1);
+assert.match(JSON.stringify(delayed.render()), /"data-checkout-state":"ready"/);
+delayed.close();
 
 const recover = await fixture();
 await recover.fail();
