@@ -1,3 +1,4 @@
+import { isRecoveryCode } from '../lib/checkoutRecoveryCode';
 import React from 'react';
 import { loadStripe } from '../lib/stripeJs';
 import { exposedExperiments } from '../lib/experiments';
@@ -122,7 +123,7 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
           if (confirmedEmail && walletEmail && walletEmail !== confirmedEmail) {
             throw new Error('Use the same email in your wallet and checkout to keep this first-order price, or pay by card.');
           }
-          if (confirmedEmail && !await firstOrderStripeTotalMatches(actions, latest.current.amount)) {
+          if ((confirmedEmail || isRecoveryCode(latest.current.discountCode)) && !await firstOrderStripeTotalMatches(actions, latest.current.amount)) {
             throw new Error('The wallet shows a different total. Return to delivery to review your bag before paying.');
           }
           if (!current() || express !== element) { event.paymentFailed?.({ reason: 'fail' }); return; }

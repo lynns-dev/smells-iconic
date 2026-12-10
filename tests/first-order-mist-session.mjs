@@ -92,7 +92,8 @@ stripe.checkout.sessions.create=async params=>{
 };
 const routeStorage = async args => args[0]==='INCR' ? 1 : args[0]==='EXPIRE' ? 1 : kv(args);
 const mocks={
-  firstOrderMist:client,firstOrderMistServer:qualification,firstOrderMistSession:mock({firstOrderStripeSession:opts=>firstOrderStripeSession({...opts,kv})}),
+  checkoutRecoveryCode:await mod('lib/checkoutRecoveryCode.js'),checkoutRecoveryOffer:mock({getRecoveryOffer:async()=>null}),
+  firstOrderMist:client,firstOrderMistServer:qualification,firstOrderMistSession:mock({firstOrderStripeSession:opts=>firstOrderStripeSession({...opts,kv}),recoveryStripeSession:()=>{throw Error('Unexpected recovery checkout');}}),
   ipFilter:mock({isExcludedTraffic:()=>true}),stripeExperimentPurchase:mock({snapshotExperimentAttribution:()=>null}),
   crypto:mock({default:{createHash,randomUUID}}),products:mock({BABYGIRL_PERFUME_ID:'edp',BABYGIRL_PERFUME_TEST_PRICE:59,BABYGIRL_PRICE_TEST:'edp'}),
   stripeServer:mock({getStripe:()=>stripe}),validateCheckout:mock({validateCheckout:async (body,{firstOrderMistAllowed=false}={})=>{

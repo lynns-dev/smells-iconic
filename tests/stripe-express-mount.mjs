@@ -60,6 +60,7 @@ async function fixture({offerEmail, amount = 33} = {}) {
     experiments: {exposedExperiments: () => ({})}, theme: {T: {ink: '#000'}},
   };
   await mod.link(async spec => {
+    if (spec.includes('checkoutRecoveryCode')) return new vm.SourceTextModule(fs.readFileSync('lib/checkoutRecoveryCode.js','utf8'),{context});
     if (spec.includes('stripeExpressCheckout')) return new vm.SourceTextModule(fs.readFileSync('lib/stripeExpressCheckout.js','utf8'),{context});
     const vals = spec.startsWith('@babel/runtime/') ? {default: require('next/dist/compiled/' + spec)} : fixtures[spec.split('/').at(-1)];
     return new vm.SyntheticModule(Object.keys(vals), function () {

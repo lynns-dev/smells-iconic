@@ -14,11 +14,12 @@ export default async function handler(req, res) {
     res.setHeader('Allow', 'POST');
     return res.status(405).end();
   }
-  const { email, phone, name, consent, smsConsent, source, cart, address, journeyId } = req.body || {};
+  const { email, phone, name, consent, smsConsent, source, cart, address, journeyId, checkoutRecoveryPermission, checkoutRecoveryConflictingOffer } = req.body || {};
   if (isExcludedTraffic(req)) return res.status(200).json({ ok: true });
   try {
     const saved = await upsertSubscriber({
       email, phone, name, consent: consent === true, source: ['newsletter', 'cart'].includes(source) ? source : 'checkout', cart, address,
+      checkoutRecoveryPermission, checkoutRecoveryConflictingOffer,
     });
     if (saved && typeof journeyId === 'string') await updateJourney(journeyId, { contactKey: saved.key });
     // Checkout's "Text me" box (unticked by default). Saved with the exact
