@@ -293,7 +293,7 @@ export default function CheckoutPage() {
     return { mounted, settle };
   }, []);
   const router = useRouter();
-  const { cart, total, hydrated, clear, remove, setQty, appliedDiscount, applyDiscount, clearDiscount: clearCartDiscount, canApplyDiscount, codeDiscountAmount, discountedTotal } = useCart();
+  const { cart, total, hydrated, clear, remove, setQty, appliedDiscount, applyDiscount, clearDiscount: clearCartDiscount, clearAutomaticDiscount, canApplyDiscount, codeDiscountAmount, discountedTotal } = useCart();
 
   const [checkoutVariant, setCheckoutVariant] = React.useState(CHECKOUT_WINNER || null);
   const singlePage = checkoutVariant === 'single_page';
@@ -393,12 +393,44 @@ export default function CheckoutPage() {
   const [googleAvailable, setGoogleAvailable] = React.useState(false);
 
   const [discountCode, setDiscountCode] = React.useState(savedProgress?.discountCode ?? '');
+  const [promoDismissed, setPromoDismissed] = React.useState(Boolean(savedProgress?.promoDismissed));
+  const [promoChecked, setPromoChecked] = React.useState(false);
   const [discountMessage, setDiscountMessage] = React.useState('');
   const [submitting, setSubmitting] = React.useState(false);
   const [stripeReady, setStripeReady] = React.useState(false);
   const stripeSubmitRef = React.useRef(null);
   const [error, setError] = React.useState('');
+  // Validate the existing public code; never set a second promo or remember
+  // an automatically applied coupon as a shopper's saved manual choice.
+  const recoveryVisit = /^recovery_text_[123]$/.test(String(router.query?.utm_content ||
+    (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('utm_content') : '') || ''));
+  const manualCouponActive = Boolean(appliedDiscount && !appliedDiscount.automatic);
+  const promoEligible = hydrated && cart.length > 0 && canApplyDiscount && !promoDismissed &&
+    !manualCouponActive && !recoveryVisit && !checkingMist && !confirmedMist;
+  const promoPending = promoEligible && !promoChecked && !appliedDiscount;
+  const skipAutomaticCoupon = !promoEligible && Boolean(appliedDiscount?.automatic);
+  React.useEffect(() => {
+    if (skipAutomaticCoupon) clearAutomaticDiscount();
+  }, [skipAutomaticCoupon, clearAutomaticDiscount]);
+  React.useEffect(() => () => clearAutomaticDiscount(), [clearAutomaticDiscount]);
+  React.useEffect(() => {
+    if (!promoEligible) return;
+    let active = true;
+    const controller = new AbortController();
+    setPromoChecked(false);
+    const finish = () => { if (active) setPromoChecked(true); };
+    const timer = setTimeout(() => { controller.abort(); finish(); }, 1800);
+    applyDiscount('JINGLE15', { automatic: true, signal: controller.signal })
+      .finally(() => { clearTimeout(timer); finish(); });
+    return () => { active = false; clearTimeout(timer); controller.abort(); };
+  }, [promoEligible, applyDiscount]);
+
+  const editDiscountCode = (code) => {
+    setPromoDismissed(true);
+    setDiscountCode(code);
+  };
   const clearDiscount = React.useCallback(() => {
+    setPromoDismissed(true);
     clearCartDiscount();
     setError(current => /discount|promo.*code/i.test(current) ? '' : current);
   }, [clearCartDiscount]);
@@ -418,8 +450,8 @@ export default function CheckoutPage() {
     .map((r) => ({ ...r, author: r.author ? `${r.author}, Verified Buyer` : 'Verified Buyer' })), [allReviews]);
 
   React.useEffect(() => {
-    saveCheckoutProgress({ step, email, newsletter, shipping, discountCode, explicitEmailOptIn });
-  }, [step, email, newsletter, shipping, discountCode, explicitEmailOptIn]);
+    saveCheckoutProgress({ step, email, newsletter, shipping, discountCode, explicitEmailOptIn, promoDismissed });
+  }, [step, email, newsletter, shipping, discountCode, explicitEmailOptIn, promoDismissed]);
 
   React.useEffect(() => {
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -586,7 +618,7 @@ export default function CheckoutPage() {
   // after they actually leave, not 10 minutes after their last keystroke.
   const lastSavedContactRef = React.useRef('');
   const contactRef = React.useRef({});
-  contactRef.current = { email, shipping, newsletter, smsOptIn, cart, explicitEmailOptIn, checkoutRecoveryConflictingOffer: requestedMist || codeDiscountAmount > 0 || cart.some(i => i.upsell || i.firstOrderMist) };
+  contactRef.current = { email, shipping, newsletter, smsOptIn, cart, explicitEmailOptIn, checkoutRecoveryConflictingOffer: requestedMist || (codeDiscountAmount > 0 && !appliedDiscount?.automatic) || cart.some(i => i.upsell || i.firstOrderMist) };
   const saveContact = React.useCallback((force = false) => {
     const { email, shipping, newsletter, smsOptIn, cart, explicitEmailOptIn, checkoutRecoveryConflictingOffer } = contactRef.current;
     const cleanEmail = email.trim();
@@ -642,6 +674,7 @@ export default function CheckoutPage() {
     const code = typeof codeArg === 'string' ? codeArg : discountCode;
     if (!code.trim()) return null;
     setError(current => /discount|promo.*code/i.test(current) ? '' : current);
+    setPromoDismissed(true);
     setDiscountMessage('Checking…');
     const data = await applyDiscount(code);
     if (data.valid) {
@@ -843,7 +876,7 @@ export default function CheckoutPage() {
   if (!hydrated || cart.length === 0) return null;
 
   const totalsProps = { subtotal, discountTotal, codeDiscountAmount, appliedDiscount, shippingCost, addressEntered, grandTotal };
-  const discountProps = { discountCode, setDiscountCode, discountMessage, setDiscountMessage, appliedDiscount, clearDiscount, handleApplyDiscount, canApplyDiscount };
+  const discountProps = { discountCode, setDiscountCode: editDiscountCode, discountMessage, setDiscountMessage, appliedDiscount, clearDiscount, handleApplyDiscount, canApplyDiscount };
   const otherWaysReady = appleAvailable || googleAvailable;
 
   if (STRIPE_ONLY && checkoutVariant) {
@@ -851,7 +884,7 @@ export default function CheckoutPage() {
     const section = { marginTop: 24 };
     const oneLabel = { fontSize: 14, margin: '16px 0 8px', fontWeight: 600, color: T.ink };
     const separateBillingReady = addressComplete(billing) && Boolean(billing.name.trim());
-    const paymentReady = stripeDetailsReady && stripeReady && !checkingMist && (sameBilling || separateBillingReady);
+    const paymentReady = stripeDetailsReady && stripeReady && !checkingMist && !promoPending && !skipAutomaticCoupon && (sameBilling || separateBillingReady);
     const showPayment = singlePage || step === 2;
     const continueStyle = { ...bigButton, height: 54, borderRadius: 6, marginTop: 22 };
     // Preserve Stripe's original startup and measurable host on either step.
@@ -943,7 +976,7 @@ export default function CheckoutPage() {
             <button type="button" onClick={() => setSkipMistOffer(true)} style={{ marginLeft: 8 }}>Pay regular price instead</button>
           </p> : <ExpressStripeCheckout amount={grandTotal} items={pricedCart} discountCode={appliedDiscount?.code || ''}
             firstOrderMistEmail={confirmedMist ? emailForMist : undefined}
-            freeShipping={shippingCost === 0} disabled={submitting} onBusy={setSubmitting} onSettled={walletBoot.settle}
+            freeShipping={shippingCost === 0} disabled={submitting || promoPending || skipAutomaticCoupon} onBusy={setSubmitting} onSettled={walletBoot.settle}
             getContext={() => ({ eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId(), visitorId: getVisitorId() })} />}
           {!singlePage && <p aria-live="polite" style={{ color: T.soft, fontSize: 13, fontWeight: 600, margin: '0 0 12px' }}>
             {step === 1 ? 'Step 1 of 2 · Delivery' : 'Step 2 of 2 · Payment'}
