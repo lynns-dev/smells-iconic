@@ -879,43 +879,38 @@ export default function CheckoutPage() {
     return (
       <OnePageCheckout total={grandTotal} summary={<OrderSummaryPanel cart={cart} setQty={setQty} {...totalsProps} {...discountProps} />}>
         <div ref={formTopRef} />
-        {/* Stay mounted across both steps. An express buyer never needs to fill the delivery form. */}
-        <ExpressStripeCheckout amount={grandTotal} items={cart} discountCode={appliedDiscount?.code || ''}
-          freeShipping={shippingCost === 0} disabled={submitting} onBusy={setSubmitting} onSettled={walletBoot.settle}
-          getContext={() => ({ eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />
-        {singlePage ? (
-          <form onSubmit={submitPayment}>
-            {deliveryFields}{paymentFields}{errorNotice}{payButton}
-          </form>
-        ) : (
-          <>
-            <p aria-live="polite" style={{ color: T.soft, fontSize: 13, fontWeight: 600, margin: '0 0 12px' }}>
-              {step === 1 ? 'Step 1 of 2 · Delivery' : 'Step 2 of 2 · Payment'}
-            </p>
-            {!showPayment && (
-              <form onSubmit={submitDelivery} aria-label="Contact and delivery">
-                {deliveryFields}{errorNotice}
-                <button type="submit" disabled={submitting} style={{ ...continueStyle, opacity: submitting ? 0.6 : 1 }}>Continue to payment</button>
-              </form>
-            )}
-            {(showPayment || stripePaymentVisited) && (
-              <form hidden={!showPayment} onSubmit={submitPayment} aria-label="Payment details">
-                <div style={{ background: '#fafafa', border: '1px solid #ddd', borderRadius: 6, padding: '12px 13px', fontSize: 13 }}>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '5px 12px' }}>
-                    <strong>Contact & delivery</strong>
-                    <button type="button" disabled={submitting} onClick={() => goToStep(1)}
-                      style={{ border: 0, padding: '4px 0', background: 'transparent', color: T.ink, font: 'inherit', textDecoration: 'underline', cursor: submitting ? 'default' : 'pointer' }}>
-                      Back to delivery
-                    </button>
-                  </div>
-                  <div style={{ overflowWrap: 'anywhere' }}>{email.trim()}</div>
-                  <div style={{ overflowWrap: 'anywhere' }}>{[shipping.address, shipping.apt, shipping.city, `${shipping.state} ${shipping.zip}`].filter(Boolean).join(', ')}</div>
+        <form onSubmit={showPayment ? submitPayment : submitDelivery}
+          aria-label={singlePage ? undefined : showPayment ? 'Payment details' : 'Contact and delivery'}>
+          {/* Keep Stripe first in the same form across both steps. */}
+          <ExpressStripeCheckout amount={grandTotal} items={cart} discountCode={appliedDiscount?.code || ''}
+            freeShipping={shippingCost === 0} disabled={submitting} onBusy={setSubmitting} onSettled={walletBoot.settle}
+            getContext={() => ({ eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />
+          {!singlePage && <p aria-live="polite" style={{ color: T.soft, fontSize: 13, fontWeight: 600, margin: '0 0 12px' }}>
+            {step === 1 ? 'Step 1 of 2 · Delivery' : 'Step 2 of 2 · Payment'}
+          </p>}
+          {(singlePage || !showPayment) && deliveryFields}
+          {!singlePage && !showPayment && <>
+            {errorNotice}
+            <button type="submit" disabled={submitting} style={{ ...continueStyle, opacity: submitting ? 0.6 : 1 }}>Continue to payment</button>
+          </>}
+          {(showPayment || stripePaymentVisited) && (
+            <fieldset hidden={!showPayment} disabled={!showPayment}
+              style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+              {!singlePage && <div style={{ background: '#fafafa', border: '1px solid #ddd', borderRadius: 6, padding: '12px 13px', fontSize: 13 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '5px 12px' }}>
+                  <strong>Contact & delivery</strong>
+                  <button type="button" disabled={submitting} onClick={() => goToStep(1)}
+                    style={{ border: 0, padding: '4px 0', background: 'transparent', color: T.ink, font: 'inherit', textDecoration: 'underline', cursor: submitting ? 'default' : 'pointer' }}>
+                    Back to delivery
+                  </button>
                 </div>
-                {paymentFields}{showPayment && errorNotice}{payButton}
-              </form>
-            )}
-          </>
-        )}
+                <div style={{ overflowWrap: 'anywhere' }}>{email.trim()}</div>
+                <div style={{ overflowWrap: 'anywhere' }}>{[shipping.address, shipping.apt, shipping.city, `${shipping.state} ${shipping.zip}`].filter(Boolean).join(', ')}</div>
+              </div>}
+              {paymentFields}{showPayment && errorNotice}{payButton}
+            </fieldset>
+          )}
+        </form>
       </OnePageCheckout>
     );
   }
