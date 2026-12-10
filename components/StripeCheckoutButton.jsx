@@ -4,19 +4,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { paymentFetch } from '../lib/paymentFetch';
 import { T } from '../lib/theme';
-let stripeScript;
-export function loadStripe() {
-  if (window.Stripe) return Promise.resolve(window.Stripe);
-  if (!stripeScript) stripeScript = new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = 'https://js.stripe.com/endive/stripe.js';
-    script.async = true;
-    script.onload = () => window.Stripe ? resolve(window.Stripe) : reject(new Error('Payment form could not load.'));
-    script.onerror = () => { stripeScript = null; reject(new Error('Payment form could not load.')); };
-    document.head.appendChild(script);
-  });
-  return stripeScript;
-}
+import { loadStripe } from '../lib/stripeJs';
 const orderKey = p => JSON.stringify([p.amount, p.items, p.email, p.shipping, p.discountCode, p.freeShipping, p.shippingProtection]);
 const contact = shipping => ({ name: shipping.name || `${shipping.firstName || ''} ${shipping.lastName || ''}`.trim(), address: { line1: shipping.address, line2: shipping.apt || '', city: shipping.city, state: shipping.state, postal_code: shipping.zip, country: 'US' } });
 export default function StripeCheckoutButton({ getPayload, getBillingAddress, disabled, onError, onBusy, onReady, submitRef, expressTarget, onExpressConfirm }) {
