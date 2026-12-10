@@ -51,7 +51,7 @@ load('lib/bodySprayPolicy.js','discountableCents,couponSavingsCents');
 load('lib/shipping.js','shippingFor');
 load('lib/shopPayQuote.js','quoteShopPayCart');
 load('lib/validateCheckout.js','validateCheckout');
-load('lib/abandonedCheckout.js','dueCheckoutStep,sendViaResend');
+load('lib/abandonedCheckout.js','dueCheckoutStep,sendViaResend,runAbandonedCheckoutEmails');
 load('pages/api/stripe/session.js','handler');
 const sessionHandler = context.handler;
 load('pages/api/validate-discount.js','handler');
@@ -153,3 +153,40 @@ assert.equal((await check(code)).valid,false);
 assert.equal((await begin({...input, checkoutFlow:'express'})).code,400);
 assert.equal(creates,2);
 console.log('PASS: 30m/6h/24h without old-journey compression, purchase/opt-out/offer holds, text-only MIME, stable code, $28.80 actual quote, shared wallet/card payment session, replacement and single use.');
+
+// Run the actual cron logic with controlled time, verified settings, and no
+// network. Only the one eligible, fresh, non-purchasing shopper gets mail.
+let now = at + timing[0];
+const mockSent = [];
+const after = (hours) => new Date(now - hours * 3600_000).toISOString();
+const cohort = [
+  {...stage,key:stage.email,cart:[{id:'babygirl',quantity:1,price:28}]},
+  {...stage,key:'optout@example.test',email:'optout@example.test',unsubscribedAt:stage.lastCheckoutAt},
+  {...stage,key:'paid@example.test',email:'paid@example.test',lastOrderAt:stage.lastCheckoutAt},
+  {...stage,key:'held-addon@example.test',email:'held-addon@example.test',checkoutRecoveryConflictingOffer:true},
+  {...stage,key:'suppressed@example.test',email:'suppressed@example.test'},
+  {...stage,key:'pricechanged@example.test',email:'pricechanged@example.test',cart:[{id:'babygirl',quantity:1,price:20}]},
+].map(s=>({...s,lastCheckoutAt:after(.5)}));
+class FakeDate extends Date { static now() { return now; } }
+Object.assign(env, {NEXT_PUBLIC_SI_CHECKOUT_RECOVERY:'true',SI_CHECKOUT_RECOVERY_START_AT:new Date(at-60_000).toISOString()});
+Object.assign(context, {
+  Date:FakeDate,
+  getSubscribers:async()=>cohort,
+  getSubscriber:async key=>cohort.find(s=>s.key===key),
+  getMarketingSubscribers:async()=>[{email:'suppressed@example.test',status:'suppressed'}],
+  getOrders:async()=>[],dateKeysForRange:()=>[],
+  claimOnce:async()=>true,getCheckoutLayoutTest:async()=>({enabled:false,type:'layout'}),
+  getSettings:async()=>({physicalAddress:'123 Fixture St, Los Angeles, CA 90000'}),
+  markAbandonedEmailSent:async(key, checkoutAt, _subject, _flow, step)=>{
+    cohort.find(s=>s.key===key).checkoutRecovery={checkoutAt,step,sentAt:new Date(now).toISOString()};
+  },
+  bumpFlowStat:async()=>{},
+  fetch:async(_url,req)=>{mockSent.push(JSON.parse(req.body));return {ok:true,json:async()=>({id:'fixture'})};},
+});
+for (const step of [0,1,2]) {
+  now = at + timing[step];
+  assert.equal((await context.runAbandonedCheckoutEmails()).sent,1);
+}
+assert.ok(mockSent.every(m=>m.to[0]===stage.email && !m.html && m.text.includes(code)));
+assert.equal((await context.runAbandonedCheckoutEmails()).sent,0);
+console.log('PASS: actual cron through all three deliveries using fixtures, no customer sends, only eligible recipients.');
