@@ -334,7 +334,6 @@ export default function CheckoutPage() {
       : Boolean(savedProgress?.email));
     return savedProgress?.step === 2 && valid ? 2 : 1;
   });
-  const [stripePaymentVisited, setStripePaymentVisited] = React.useState(step === 2);
   const paymentVisible = singlePage || step === 2;
   React.useEffect(() => {
     setCheckoutStep(singlePage ? null : step);
@@ -692,7 +691,6 @@ export default function CheckoutPage() {
       }
       saveContact();
       trackCart('address');
-      if (STRIPE_ONLY) setStripePaymentVisited(true);
       goToStep(2);
       return;
     }
@@ -809,6 +807,10 @@ export default function CheckoutPage() {
     const paymentReady = stripeDetailsReady && stripeReady && (sameBilling || separateBillingReady);
     const showPayment = singlePage || step === 2;
     const continueStyle = { ...bigButton, height: 54, borderRadius: 6, marginTop: 22 };
+    // Preserve Stripe's original startup and measurable host on either step.
+    const paymentVisibility = showPayment ? section : {
+      position: 'absolute', top: 0, left: 0, right: 0, pointerEvents: 'none', visibility: 'hidden',
+    };
     const submitDelivery = (event) => {
       event.preventDefault();
       if (!submitting && step === 1) return handleStepSubmit(event);
@@ -853,7 +855,7 @@ export default function CheckoutPage() {
       </section>
     </>;
     const paymentFields = (
-      <section style={section} aria-labelledby="checkout-payment">
+      <section style={paymentVisibility} aria-hidden={!showPayment} inert={showPayment ? undefined : ''} aria-labelledby="checkout-payment">
         <h2 id="checkout-payment" style={stepTitle} ref={singlePage || step !== 2 ? undefined : stripeStepHeadingRef} tabIndex={singlePage ? undefined : -1}>Payment</h2>
         <p style={{ fontSize: 14, color: T.soft, margin: '5px 0 12px' }}>All transactions are secure and encrypted.</p>
         <DeferredStripePayment walletMounted={walletBoot.mounted}
@@ -867,7 +869,7 @@ export default function CheckoutPage() {
           <input type="checkbox" checked={sameBilling} onChange={(e) => setSameBilling(e.target.checked)} />
           Use shipping address as billing address
         </label>
-        {!sameBilling && <div style={{ marginTop: 12 }}>
+        {showPayment && !sameBilling && <div style={{ marginTop: 12 }}>
           <AddressFields value={billing} onChange={setBilling} idPrefix="bill" inputStyle={oneInput} simplified allowPuertoRico />
         </div>}
       </section>
@@ -879,7 +881,7 @@ export default function CheckoutPage() {
     return (
       <OnePageCheckout total={grandTotal} summary={<OrderSummaryPanel cart={cart} setQty={setQty} {...totalsProps} {...discountProps} />}>
         <div ref={formTopRef} />
-        <form onSubmit={showPayment ? submitPayment : submitDelivery}
+        <form onSubmit={showPayment ? submitPayment : submitDelivery} style={{ position: 'relative' }}
           aria-label={singlePage ? undefined : showPayment ? 'Payment details' : 'Contact and delivery'}>
           {/* Keep Stripe first in the same form across both steps. */}
           <ExpressStripeCheckout amount={grandTotal} items={cart} discountCode={appliedDiscount?.code || ''}
@@ -893,23 +895,19 @@ export default function CheckoutPage() {
             {errorNotice}
             <button type="submit" disabled={submitting} style={{ ...continueStyle, opacity: submitting ? 0.6 : 1 }}>Continue to payment</button>
           </>}
-          {(showPayment || stripePaymentVisited) && (
-            <fieldset hidden={!showPayment} disabled={!showPayment}
-              style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-              {!singlePage && <div style={{ background: '#fafafa', border: '1px solid #ddd', borderRadius: 6, padding: '12px 13px', fontSize: 13 }}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '5px 12px' }}>
-                  <strong>Contact & delivery</strong>
-                  <button type="button" disabled={submitting} onClick={() => goToStep(1)}
-                    style={{ border: 0, padding: '4px 0', background: 'transparent', color: T.ink, font: 'inherit', textDecoration: 'underline', cursor: submitting ? 'default' : 'pointer' }}>
-                    Back to delivery
-                  </button>
-                </div>
-                <div style={{ overflowWrap: 'anywhere' }}>{email.trim()}</div>
-                <div style={{ overflowWrap: 'anywhere' }}>{[shipping.address, shipping.apt, shipping.city, `${shipping.state} ${shipping.zip}`].filter(Boolean).join(', ')}</div>
-              </div>}
-              {paymentFields}{showPayment && errorNotice}{payButton}
-            </fieldset>
-          )}
+          {showPayment && !singlePage && <div style={{ background: '#fafafa', border: '1px solid #ddd', borderRadius: 6, padding: '12px 13px', fontSize: 13 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '5px 12px' }}>
+              <strong>Contact & delivery</strong>
+              <button type="button" disabled={submitting} onClick={() => goToStep(1)}
+                style={{ border: 0, padding: '4px 0', background: 'transparent', color: T.ink, font: 'inherit', textDecoration: 'underline', cursor: submitting ? 'default' : 'pointer' }}>
+                Back to delivery
+              </button>
+            </div>
+            <div style={{ overflowWrap: 'anywhere' }}>{email.trim()}</div>
+            <div style={{ overflowWrap: 'anywhere' }}>{[shipping.address, shipping.apt, shipping.city, `${shipping.state} ${shipping.zip}`].filter(Boolean).join(', ')}</div>
+          </div>}
+          {paymentFields}
+          {showPayment && <>{errorNotice}{payButton}</>}
         </form>
       </OnePageCheckout>
     );

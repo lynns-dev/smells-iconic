@@ -94,7 +94,7 @@ async function fixture(saved = null, singlePage = false) {
   function walk(node, visible = true) {
     if (!node || typeof node !== 'object') return [];
     if (Array.isArray(node)) return node.flatMap(n => walk(n, visible));
-    if (node.props?.hidden && visible) return [];
+    if ((node.props?.hidden || node.props?.['aria-hidden'] === true) && visible) return [];
     return [node, ...walk(node.props?.children, visible)];
   }
   const visible = (match) => walk(render()).find(match);
@@ -118,6 +118,8 @@ assert.equal(qa.wallet().props.freeShipping, false);
 const firstWalletSettle = qa.wallet().props.onSettled;
 assert.ok(qa.button('Continue to payment'));
 assert.equal(qa.fields(), undefined, 'manual payment fields do not appear on delivery');
+const preloadedPayment = JSON.stringify(qa.render(), (key, value) => key === 'current' ? undefined : value);
+assert.match(preloadedPayment, /DeferredStripePayment/, 'the Stripe payment host starts before delivery without showing its fields');
 await qa.form('Contact and delivery').props.onSubmit(qa.event());
 assert.ok(qa.visible(n => n.props.role === 'alert'), 'invalid delivery stays on step one');
 assert.equal(qa.fields(), undefined);

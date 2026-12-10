@@ -8,6 +8,7 @@ import { canConfirmWalletShipping } from '../lib/stripeExpressCheckout';
 export default function ExpressStripeCheckout({ amount, items, discountCode, freeShipping, getContext, disabled, onBusy, onAvailable, onSettled }) {
   const [available, setAvailable] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
+  const [startup, setStartup] = React.useState('pending');
   const [error, setError] = React.useState('');
   const mount = React.useRef(null);
   const latest = React.useRef(null);
@@ -23,6 +24,7 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
     if (!pk || process.env.NEXT_PUBLIC_STRIPE_EXPRESS_EARLY_ENABLED === 'false' ||
         !order.items.length || !Number.isFinite(order.amount) || order.amount <= 0) {
       setLoading(false);
+      setStartup('unavailable');
       order.onSettled?.();
       return;
     }
@@ -37,6 +39,7 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
     const current = () => !closed && latest.current.key === key;
     const active = () => current() && !finished;
     setLoading(true);
+    setStartup('loading');
 
     const clearMountTimers = () => {
       clearTimeout(measureTimer);
@@ -47,7 +50,7 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
       express = undefined;
       old?.destroy();
     };
-    const settled = shown => {
+    const settled = (shown, reason = 'load-error') => {
       if (!active()) return;
       finished = true;
       clearTimeout(deadline);
@@ -58,10 +61,11 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
       }
       setAvailable(shown);
       setLoading(false);
+      setStartup(shown ? 'ready' : reason);
       latest.current.onAvailable?.(shown);
       latest.current.onSettled?.();
     };
-    const deadline = setTimeout(() => settled(false), 12500);
+    const deadline = setTimeout(() => settled(false, 'startup-timeout'), 12500);
 
     function mountWallet(sdk, actions, retried = false) {
       if (!active() || !mount.current) return;
@@ -70,16 +74,16 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
       const element = sdk.createExpressCheckoutElement({ buttonHeight: 48, layout: { maxColumns: 3, maxRows: 2 } });
       express = element;
       const thisMount = () => active() && express === element;
-      const recover = () => {
+      const recover = (reason) => {
         if (!thisMount() || confirming) return;
         // Reuse the same verified Session rather than submitting another request.
-        if (retried) { settled(false); return; }
+        if (retried) { settled(false, reason); return; }
         try { mountWallet(sdk, actions, true); } catch { settled(false); }
       };
       element.on('ready', event => {
         if (!thisMount()) return;
         if (!Object.values(event.availablePaymentMethods || {}).some(value => value === true)) {
-          settled(false);
+          settled(false, 'not-eligible');
           return;
         }
         // An eligible wallet can announce readiness before its row has a height.
@@ -87,13 +91,13 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
           if (!thisMount() || confirming) return;
           const frame = mount.current?.querySelector('iframe[title="Secure express checkout frame"]') || mount.current?.querySelector('iframe');
           if (frame?.getBoundingClientRect().height >= 24) { settled(true); return; }
-          if (delay === null) { recover(); return; }
+          if (delay === null) { recover('invisible-frame'); return; }
           clearTimeout(measureTimer);
           measureTimer = setTimeout(() => checkRow(delay === 100 ? 450 : null), delay);
         };
         checkRow(100);
       });
-      element.on('loaderror', recover);
+      element.on('loaderror', () => recover('frame-error'));
       element.on('confirm', async event => {
         if (!current() || express !== element || confirming || latest.current.disabled) {
           event.paymentFailed?.({ reason: 'fail' });
@@ -120,7 +124,7 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
           if (!closed) latest.current.onBusy?.(false);
         }
       });
-      mountTimer = setTimeout(recover, 5500);
+      mountTimer = setTimeout(() => recover('frame-timeout'), 5500);
       element.mount(mount.current);
     }
 
@@ -146,15 +150,15 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
       });
       const [Stripe, clientSecret] = await Promise.all([stripe, session]);
       if (!active()) return;
-      if (!clientSecret) { settled(false); return; }
+      if (!clientSecret) { settled(false, 'missing-session'); return; }
       const sdk = Stripe(pk).initCheckoutElementsSdk({ clientSecret });
       const loaded = await sdk.loadActions();
       if (!active()) return;
-      if (loaded.type !== 'success') { settled(false); return; }
+      if (loaded.type !== 'success') { settled(false, 'sdk-error'); return; }
       mountWallet(sdk, loaded.actions);
     }
 
-    initialize().catch(() => settled(false));
+    initialize().catch(err => settled(false, err?.message === 'Express checkout is unavailable.' ? 'session-error' : 'load-error'));
     return () => {
       closed = true;
       controller.abort();
@@ -167,7 +171,7 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
 
   // Keep the wallet host measurable while Stripe decides which buttons fit.
   // A short loading label leaves regular checkout usable without a refresh.
-  return <div style={{ position: 'relative' }}><section aria-label="Express checkout" aria-hidden={!available && !loading}
+  return <div style={{ position: 'relative' }}><section aria-label="Express checkout" aria-hidden={!available && !loading} data-checkout-state={startup}
     style={available || loading ? { marginBottom: 20 } : { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, pointerEvents: 'none' }}>
     <p style={{ fontSize: 12, color: T.soft, textAlign: 'center', margin: '0 0 10px' }}>Express checkout</p>
     <div style={{ position: 'relative', minHeight: 48 }}>
