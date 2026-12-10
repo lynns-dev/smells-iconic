@@ -50,6 +50,17 @@ assert.equal(canConfirmWalletShipping({ expressPaymentType: 'apple_pay' }), fals
 assert.equal(canConfirmWalletShipping({ expressPaymentType: 'apple_pay', shippingAddress: pr }), true);
 assert.equal(walletSessionFields({ total: 33, shipping: 5, items: [product] }).line_items[0].price_data.unit_amount, 2800);
 assert.equal(walletSessionFields({ total: 28, shipping: 0, items: [product] }).shipping_options[0].shipping_rate_data.fixed_amount.amount, 0);
+const currentTotal = (amount, rates, shipping) => ({currency:'usd',total:{total:{minorUnitsAmount:amount}},shippingOptions:rates,shipping});
+const rate = {id:'shr_test',currency:'USD',minorUnitsAmount:500};
+let provider = currentTotal(4200,[rate],null);
+let choices=0;
+const actions = {getSession:()=>provider, updateShippingOption:async id=>{assert.equal(id,rate.id);choices++;provider=currentTotal(4700,[rate],{shippingOption:rate});}};
+assert.equal(await wallet.namespace.firstOrderStripeTotalMatches(actions,47),true);
+assert.equal(await wallet.namespace.firstOrderStripeTotalMatches(actions,47),true);
+assert.equal(await wallet.namespace.firstOrderStripeTotalMatches(actions,48),false);
+provider=currentTotal(4200,[rate,{id:'other',currency:'usd',minorUnitsAmount:650}],null);
+assert.equal(await wallet.namespace.firstOrderStripeTotalMatches(actions,47),false);
+assert.equal(choices,1);
 assert.throws(() => walletSessionFields({ total: 3, shipping: 3, items: [product] }), /does not support/);
 assert.throws(() => walletOrderContact({ customer_details: { email: 'buyer@example.test' } }), /missing verified/);
 
@@ -61,6 +72,9 @@ const stripe = () => ({ checkout: { sessions: { create: async (params, options) 
   return { id: `cs_test_${created.length}`, client_secret: 'mock_secret', livemode: false };
 }, retrieve: async (id, params) => { retrieveParams = { id, ...params }; return retrievedSession; } } } });
 const mocked = {
+  firstOrderMist: mock({ checkoutEmail: e => e || '', MIST_TEST_ON: false }),
+  firstOrderMistServer: mock({ qualifiesForFirstOrderMist: async () => false }),
+  firstOrderMistSession: mock({ firstOrderStripeSession: async () => { throw new Error('Never called for the ordinary checkout'); } }),
   crypto: mock({ default: { randomUUID: () => `ref_${++references}`, createHash: () => ({ update: () => ({ digest: () => 'example_hash' }) }) } }),
   ipFilter: mock({ isExcludedTraffic: () => false, isExcludedIp: () => false, isOutsideServiceArea: () => false }),
   journeys: mock({ visitorIdFrom: () => null }),
