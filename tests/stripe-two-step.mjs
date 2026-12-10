@@ -16,11 +16,13 @@ const puertoRicoCode = fs.readFileSync('lib/puertoRicoShipping.js', 'utf8');
 const fakeShipping = { name: 'Test Buyer', address: '1 Example Way', apt: '', city: 'Los Angeles', state: 'CA', zip: '90012', phone: '' };
 const sampleEmail = 'buyer@example.test';
 
-async function fixture(saved = null, singlePage = false) {
+async function fixture(saved = null, singlePage = false, scenario = {}) {
   const slots = [];
   let index = 0;
   let submits = 0;
   const tracked = [];
+  const discountCalls = [];
+  const effects = [];
   const React = {
     Fragment: Symbol('Fragment'),
     createElement: (type, props, ...children) => ({type, props: {...props, children}}),
@@ -38,10 +40,30 @@ async function fixture(saved = null, singlePage = false) {
       return slots[i] ??= fn();
     },
     useCallback: fn => fn,
-    useEffect: () => {},
+    useEffect: (callback) => { effects.push(callback); },
   };
   const cart = { cart: [{id: 'babygirl', quantity: 1, price: 28}], total: 28, discountedTotal: 23.8,
     codeDiscountAmount: 4.2, appliedDiscount: {code: 'JINGLE15'}, hydrated: true, canApplyDiscount: true };
+  if (scenario.fresh) {
+    cart.appliedDiscount = null;
+    cart.discountedTotal = 28;
+    cart.codeDiscountAmount = 0;
+  } else if (scenario.manual) {
+    cart.appliedDiscount = {code:'BETTER20'};
+    cart.discountedTotal = 22.4;
+    cart.codeDiscountAmount = 5.6;
+  }
+  cart.applyDiscount = async (code, options) => {
+    discountCalls.push({code, automatic:options?.automatic === true});
+    if (!scenario.invalid && !options?.signal?.aborted) {
+      cart.appliedDiscount = {code, automatic:options?.automatic === true};
+      cart.discountedTotal = 23.8;
+      cart.codeDiscountAmount = 4.2;
+    }
+    return {valid:!scenario.invalid, code};
+  };
+  cart.clearDiscount = () => { cart.appliedDiscount=null; cart.discountedTotal=28; cart.codeDiscountAmount=0; };
+  cart.clearAutomaticDiscount = () => { if (cart.appliedDiscount?.automatic) cart.clearDiscount(); };
   const methods = {
     react: {default: React},
     navigation: {useRouter: () => ({query: {}})},
@@ -56,9 +78,10 @@ async function fixture(saved = null, singlePage = false) {
     attribution: {getStoredAttribution: () => ({})},
     fbPixel: {generateEventId: () => 'test-event', fbTrack: () => {}, refreshPixelIdentity: () => {}},
     funnelTracking: {firstTimeToday: () => false, cartSignature: () => 'mock'},
-    firstOrderMist: {ADDON_ID:'daddy-is-a-state-of-mind',ADDON_PRICE:14,checkoutEmail: e => e,hasMistOffer: () => false},
+    firstOrderMist: {ADDON_ID:'daddy-is-a-state-of-mind',ADDON_PRICE:14,checkoutEmail: e => e,hasMistOffer: () => Boolean(scenario.daddy)},
     experiments: {exposedExperiments: () => ({})},
     bodySprayPolicy: {couponSavingsCents: () => 0,discountableCents: () => 0},
+    checkoutRecoveryCode: {isRecoveryCode: () => false},
     identity: {rememberIdentity: () => {}, getIdentity: () => ({})},
     session: {getVisitorId: () => 'test-visitor', getSessionId: () => 'test-session'},
     consent: {SMS_CONSENT_TEXT: ''},
@@ -68,7 +91,7 @@ async function fixture(saved = null, singlePage = false) {
     paymentFetch: {paymentFetch: () => { throw new Error('Unexpected processor request'); }},
   };
   const context = vm.createContext({
-    console, window: {location: {href: 'https://shop.example.test/checkout'}},
+    console, URLSearchParams, AbortController, setTimeout, clearTimeout, window: {location: {href: 'https://shop.example.test/checkout', search: scenario.search || ''}},
     process: {env: {NEXT_PUBLIC_STRIPE_CHECKOUT_ENABLED: 'true'}},
     fetch: async url => {
       assert.equal(url, '/api/subscribe', 'the browser never called a live API');
@@ -91,6 +114,7 @@ async function fixture(saved = null, singlePage = false) {
   await mod.evaluate();
   function render() {
     index = 0;
+    effects.length = 0;
     return mod.namespace.default();
   }
   const event = () => ({preventDefault() {}});
@@ -112,7 +136,15 @@ async function fixture(saved = null, singlePage = false) {
     p.submitRef.current = async () => { submits++; };
     p.onReady(true);
   }
-  return {render, wallet, fields, address, email, form, button, event, ready, visible, tracked, submits: () => submits};
+  async function runAutoDiscount() {
+    render();
+    const effect = effects.find(callback => String(callback).includes("applyDiscount('JINGLE15'"));
+    assert.ok(effect, 'the checkout schedules the automatic coupon effect');
+    effect();
+    await Promise.resolve();
+    await Promise.resolve();
+  }
+  return {render, runAutoDiscount, discountCalls, wallet, fields, address, email, form, button, event, ready, visible, tracked, submits: () => submits};
 }
 const qa = await fixture();
 assert.equal(qa.wallet().props.amount, 28.8);
@@ -168,3 +200,38 @@ const onePage = await fixture(null, true);
 assert.ok(onePage.address('ship') && onePage.wallet() && onePage.fields(), 'single-page fallback still works');
 assert.equal(onePage.button('Continue to payment'), undefined);
 console.log('PASS two-step delivery validation, upfront express, unchanged price/coupon, step navigation, guarded payment, separate billing, and Puerto Rico resume.');
+
+const jingle = await fixture(null, false, {fresh:true});
+assert.equal(jingle.wallet().props.disabled, true, 'an unresolved discount prevents an express overcharge');
+await jingle.runAutoDiscount();
+assert.deepEqual(jingle.discountCalls,[{code:'JINGLE15',automatic:true}]);
+assert.equal(jingle.wallet().props.amount, 28.8);
+assert.equal(jingle.wallet().props.discountCode, 'JINGLE15');
+assert.equal(jingle.wallet().props.disabled, false);
+jingle.email().props.onChange({target: {value: sampleEmail}});
+jingle.address('ship').props.onChange(fakeShipping);
+await jingle.form('Contact and delivery').props.onSubmit(jingle.event());
+assert.equal(jingle.fields().props.getPayload().discountCode, 'JINGLE15');
+assert.equal(jingle.fields().props.getPayload().amount, 28.8);
+
+const optedOut = await fixture({promoDismissed:true}, false, {fresh:true});
+await optedOut.runAutoDiscount();
+assert.equal(optedOut.discountCalls.length, 0);
+assert.equal(optedOut.wallet().props.amount, 33);
+const manual = await fixture(null, false, {manual:true});
+await manual.runAutoDiscount();
+assert.equal(manual.discountCalls.length, 0);
+assert.equal(manual.wallet().props.discountCode, 'BETTER20');
+const recovery = await fixture(null, false, {fresh:true,search:'?utm_content=recovery_text_1'});
+await recovery.runAutoDiscount();
+assert.equal(recovery.discountCalls.length, 0, 'recipient recovery offers remain separate from JINGLE15');
+assert.equal(recovery.wallet().props.discountCode, '');
+const daddy = await fixture(null, false, {fresh:true,daddy:true});
+await daddy.runAutoDiscount();
+assert.equal(daddy.discountCalls.length, 0, 'first-order offer stays separate from JINGLE15');
+const inactive = await fixture(null, false, {fresh:true,invalid:true});
+await inactive.runAutoDiscount();
+assert.equal(inactive.wallet().props.discountCode, '');
+assert.equal(inactive.wallet().props.amount,33);
+assert.equal(inactive.wallet().props.disabled,false,'an inactive code does not block payment');
+console.log('Automatic checkout discount, preserved alternatives, and inactive code passed.');
