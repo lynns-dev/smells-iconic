@@ -72,9 +72,10 @@ const stripe = () => ({ checkout: { sessions: { create: async (params, options) 
   return { id: `cs_test_${created.length}`, client_secret: 'mock_secret', livemode: false };
 }, retrieve: async (id, params) => { retrieveParams = { id, ...params }; return retrievedSession; } } } });
 const mocked = {
+  checkoutRecoveryCode:await src('lib/checkoutRecoveryCode.js'),checkoutRecoveryOffer:mock({getRecoveryOffer:async()=>null,markRecoveryOfferRedeemed:async()=>{}}),
   firstOrderMist: mock({ checkoutEmail: e => e || '', MIST_TEST_ON: false }),
   firstOrderMistServer: mock({ qualifiesForFirstOrderMist: async () => false }),
-  firstOrderMistSession: mock({ firstOrderStripeSession: async () => { throw new Error('Never called for the ordinary checkout'); } }),
+  firstOrderMistSession: mock({ recoveryStripeSession: () => { throw Error('Unexpected recovery checkout'); }, firstOrderStripeSession: async () => { throw new Error('Never called for the ordinary checkout'); } }),
   crypto: mock({ default: { randomUUID: () => `ref_${++references}`, createHash: () => ({ update: () => ({ digest: () => 'example_hash' }) }) } }),
   ipFilter: mock({ isExcludedTraffic: () => false, isExcludedIp: () => false, isOutsideServiceArea: () => false }),
   journeys: mock({ visitorIdFrom: () => null }),

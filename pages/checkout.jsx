@@ -1,3 +1,4 @@
+import { isRecoveryCode } from '../lib/checkoutRecoveryCode';
 import OnePageCheckout from '../components/OnePageCheckout';
 import { isPuertoRicoAddress, puertoRicoShippingAddressError } from '../lib/puertoRicoShipping';
 import { setCheckoutStep } from '../lib/checkoutStage';
@@ -357,7 +358,10 @@ export default function CheckoutPage() {
     }, 350);
     return () => { controller.abort(); clearTimeout(timer); };
   }, [emailForMist, mistItemsSignature]);
-  const [newsletter, setNewsletter] = React.useState(savedProgress?.newsletter ?? true);
+  const recoveryEnabled = process.env.NEXT_PUBLIC_SI_CHECKOUT_RECOVERY === 'true';
+  const [newsletter, setNewsletter] = React.useState(savedProgress?.newsletter ?? !recoveryEnabled);
+  const [explicitEmailOptIn, setExplicitEmailOptIn] = React.useState(savedProgress?.explicitEmailOptIn === true);
+  const changeNewsletter = e => { setNewsletter(e.target.checked); setExplicitEmailOptIn(e.target.checked); };
   // Text opt-in: unticked by default — SMS marketing needs a clear yes.
   const [smsOptIn, setSmsOptIn] = React.useState(false);
   const [sameBilling, setSameBilling] = React.useState(true);
@@ -414,8 +418,8 @@ export default function CheckoutPage() {
     .map((r) => ({ ...r, author: r.author ? `${r.author}, Verified Buyer` : 'Verified Buyer' })), [allReviews]);
 
   React.useEffect(() => {
-    saveCheckoutProgress({ step, email, newsletter, shipping, discountCode });
-  }, [step, email, newsletter, shipping, discountCode]);
+    saveCheckoutProgress({ step, email, newsletter, shipping, discountCode, explicitEmailOptIn });
+  }, [step, email, newsletter, shipping, discountCode, explicitEmailOptIn]);
 
   React.useEffect(() => {
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -582,15 +586,15 @@ export default function CheckoutPage() {
   // after they actually leave, not 10 minutes after their last keystroke.
   const lastSavedContactRef = React.useRef('');
   const contactRef = React.useRef({});
-  contactRef.current = { email, shipping, newsletter, smsOptIn, cart };
+  contactRef.current = { email, shipping, newsletter, smsOptIn, cart, explicitEmailOptIn, checkoutRecoveryConflictingOffer: requestedMist || codeDiscountAmount > 0 || cart.some(i => i.upsell || i.firstOrderMist) };
   const saveContact = React.useCallback((force = false) => {
-    const { email, shipping, newsletter, smsOptIn, cart } = contactRef.current;
+    const { email, shipping, newsletter, smsOptIn, cart, explicitEmailOptIn, checkoutRecoveryConflictingOffer } = contactRef.current;
     const cleanEmail = email.trim();
     const emailOk = EMAIL_RE.test(cleanEmail);
     const phoneOk = String(shipping.phone || '').replace(/\D/g, '').length >= 10;
     if (!emailOk && !phoneOk) return;
     const name = String(shipping.name || '').trim();
-    const sig = JSON.stringify([emailOk ? cleanEmail.toLowerCase() : '', shipping.phone, name, shipping.city, shipping.state, newsletter, smsOptIn, cartSignature(cart)]);
+    const sig = JSON.stringify([emailOk ? cleanEmail.toLowerCase() : '', shipping.phone, name, shipping.city, shipping.state, newsletter, smsOptIn, explicitEmailOptIn, checkoutRecoveryConflictingOffer, cartSignature(cart)]);
     if (sig === lastSavedContactRef.current && !force) return;
     lastSavedContactRef.current = sig;
     rememberIdentity({ email: emailOk ? cleanEmail : '', phone: shipping.phone });
@@ -600,6 +604,8 @@ export default function CheckoutPage() {
       body: JSON.stringify({
         email: emailOk ? cleanEmail : '', phone: shipping.phone, name, consent: newsletter, smsConsent: smsOptIn && phoneOk, source: 'checkout', journeyId: getVisitorId(),
         address: { city: shipping.city, state: shipping.state },
+        checkoutRecoveryPermission: explicitEmailOptIn,
+        checkoutRecoveryConflictingOffer,
         cart: cart.map((i) => ({ id: i.id, name: i.name, quantity: i.quantity, price: i.price })),
       }),
       keepalive: true,
@@ -644,7 +650,7 @@ export default function CheckoutPage() {
       setDiscountMessage('Could not check that code — please try again.');
     } else {
       setDiscountMessage('That code isn’t valid.');
-      trackCart('discount_rejected', { code });
+      trackCart('discount_rejected', { code: isRecoveryCode(code) ? 'checkout-recovery' : code });
     }
     return data;
   };
@@ -877,7 +883,7 @@ export default function CheckoutPage() {
           </div>
         )}
         <label style={checkboxLabel}>
-          <input type="checkbox" checked={newsletter} onChange={(e) => setNewsletter(e.target.checked)} />
+          <input type="checkbox" checked={newsletter} onChange={changeNewsletter} />
           Email me with news and offers
         </label>
         {String(shipping.phone || '').replace(/\D/g, '').length >= 10 && (
@@ -1020,7 +1026,7 @@ export default function CheckoutPage() {
                     required
                   />
                   <label style={checkboxLabel}>
-                    <input type="checkbox" checked={newsletter} onChange={(e) => setNewsletter(e.target.checked)} />
+                    <input type="checkbox" checked={newsletter} onChange={changeNewsletter} />
                     Email me with news and offers
                   </label>
                   {String(shipping.phone || '').replace(/\D/g, '').length >= 10 && (

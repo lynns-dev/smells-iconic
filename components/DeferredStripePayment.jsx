@@ -1,3 +1,4 @@
+import { isRecoveryCode } from '../lib/checkoutRecoveryCode';
 import React from 'react';
 import { loadStripe } from '../lib/stripeJs';
 import { paymentFetch } from '../lib/paymentFetch';
@@ -90,7 +91,7 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
       // A discounted shared session also offers a Stripe shipping rate. It
       // might not be selected until delivery is entered, so confirm the full
       // amount after that instead of blocking the card form from mounting.
-      if (!firstOrderMistEmail) checkTotal();
+      if (!firstOrderMistEmail && !isRecoveryCode(discountCode)) checkTotal();
       payment = sdk.createPaymentElement({
         // Show every eligible Stripe method without a separate More menu.
         // A shortcut in the express row isn't a prerequisite for availability.
@@ -128,7 +129,7 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
             myControl.savedPhone = phone;
           }
           if (closed || latest.current.key !== key) return;
-          if (current.firstOrderMistEmail) {
+          if (current.firstOrderMistEmail || isRecoveryCode(current.discountCode)) {
             if (!await firstOrderStripeTotalMatches(loaded.actions, current.amount)) {
               throw new Error('Stripe shows a different total. Return to delivery to review your bag before paying.');
             }

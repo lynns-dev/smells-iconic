@@ -2,6 +2,8 @@
 // doesn't expose the full code list (unlike a plain GET-all would) — only
 // confirms whether the specific submitted code is valid.
 
+import { isRecoveryCode } from '../../lib/checkoutRecoveryCode';
+import { getRecoveryOffer } from '../../lib/checkoutRecoveryOffer';
 import { getDiscounts } from '../../lib/discountsStore';
 import { findPromo } from '../../lib/promos';
 
@@ -17,6 +19,12 @@ export default async function handler(req, res) {
   }
 
   try {
+    if (isRecoveryCode(code)) {
+      const offer = await getRecoveryOffer(code);
+      return res.status(200).json(offer
+        ? { valid: true, code: offer.code, type: offer.type, value: offer.value }
+        : { valid: false });
+    }
     // Running time-boxed promos (lib/promos.js) win over the admin list.
     const promo = findPromo(code);
     if (promo) return res.status(200).json({ valid: true, code: promo.code, type: promo.type, value: promo.value });

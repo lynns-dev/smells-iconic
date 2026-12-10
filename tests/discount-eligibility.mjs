@@ -25,6 +25,7 @@ load('../lib/products.js', 'getProductById,UPSELL_ID,UPSELL_PRICE,BABYGIRL_PERFU
 load('../lib/bodySprayPolicy.js', 'discountableCents,couponSavingsCents');
 load('../lib/shipping.js', 'shippingFor');
 load('../lib/firstOrderMist.js', 'ADDON_ID, ADDON_PRICE, ADDON_LABEL, hasMistOffer');
+load('../lib/checkoutRecoveryCode.js', 'isRecoveryCode');
 load('../lib/shopPayQuote.js', 'quoteShopPayCart');
 load('../lib/validateCheckout.js', 'validateCheckout');
 
