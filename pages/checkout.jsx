@@ -873,7 +873,7 @@ export default function CheckoutPage() {
               : checkingMist ? 'Enter your checkout email to confirm the $14 first-order offer.'
               : mistCheck === 'retry' ? 'We couldn’t confirm first-order pricing. You can continue at the regular price or remove Daddy.'
               : 'The first-order offer is unavailable for this email. Daddy remains at the regular price.'}
-            {!confirmedMist && <button type="button" onClick={() => { remove(ADDON_ID); setSkipMistOffer(false); }} style={{ marginLeft: 8 }}>Remove Daddy</button>}
+            <button type="button" disabled={submitting} onClick={() => { remove(ADDON_ID); setSkipMistOffer(false); }} style={{ marginLeft: 8 }}>Remove Daddy</button>
           </div>
         )}
         <label style={checkboxLabel}>
