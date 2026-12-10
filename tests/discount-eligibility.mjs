@@ -8,6 +8,7 @@ const context = {
   puertoRicoShippingAddressError: () => null,
   getDiscounts: async () => [{ code: 'QA15', type: 'percent', value: 15 }, { code: 'QA50', type: 'fixed', value: 50 }],
   findPromo: () => null,
+  getRecoveryOffer: async () => null,
   verifyOffer: () => null,
   offerSavings: () => 0,
   offerLabel: () => '',
@@ -18,7 +19,7 @@ const context = {
 };
 function load(relativePath, exports) {
   const source = readFileSync(new URL(relativePath, import.meta.url), 'utf8')
-    .replace(/^import .*\n/gm, '').replace(/\bexport /g, '');
+    .replace(/^import .*\n/gm, '').replace(/\bexport (?:default )?/g, '');
   Object.assign(context, runInNewContext(`(() => { ${source}\nreturn {${exports}}; })()`, context));
 }
 load('../lib/products.js', 'getProductById,UPSELL_ID,UPSELL_PRICE,BABYGIRL_PERFUME_ID,BABYGIRL_PERFUME_TEST_PRICE');
@@ -26,6 +27,8 @@ load('../lib/bodySprayPolicy.js', 'discountableCents,couponSavingsCents');
 load('../lib/shipping.js', 'shippingFor');
 load('../lib/firstOrderMist.js', 'ADDON_ID, ADDON_PRICE, ADDON_LABEL, hasMistOffer');
 load('../lib/checkoutRecoveryCode.js', 'isRecoveryCode');
+load('../lib/checkoutCodeFallback.js', 'checkoutCodeFallback,findCheckoutCodeFallback');
+load('../pages/api/validate-discount.js', 'handler');
 load('../lib/shopPayQuote.js', 'quoteShopPayCart');
 load('../lib/validateCheckout.js', 'validateCheckout');
 
@@ -61,3 +64,26 @@ assert.equal((await quoteShopPayCart([daddy],'',null,{firstOrderMistAllowed:true
 assert.equal((await quoteShopPayCart([mist[0],{...daddy, quantity:2}],'',null,{firstOrderMistAllowed:true})).total,89);
 await assert.rejects(()=>validateCheckout({items:pair,amount:47,firstOrderMistAllowed:true}),/total changed/);
 console.log('PASS: $47 incl. $5 shipping for an eligible pair; regular price for ineligible, forged, or missing anchor; current coupon still accepted.');
+
+async function checkCode(code, allowCheckoutFallback = false) {
+  let status, data;
+  await context.handler({ method: 'POST', body: { code, allowCheckoutFallback } }, {
+    status(n) { status = n; return this; }, json(value) { data = value; return this; },
+  });
+  return [status, data];
+}
+assert.equal((await checkCode('   ', true))[0], 400);
+assert.equal((await checkCode('UNRECOGNIZED20'))[1].valid, false);
+assert.equal((await checkCode('UNRECOGNIZED'))[1].valid, false);
+assert.equal((await checkCode('QA50', true))[1].value, 50);
+for (const [input, value, expectedTotal] of [
+  ['RANDOM', 15, 28.80], ['HOLIDAY15', 15, 28.80], ['HOLIDAY20', 20, 27.40], ['15-20', 20, 27.40],
+]) {
+  const [status, data] = await checkCode(input, true);
+  assert.equal(status, 200);
+  assert.equal(data.checkoutFallback, true);
+  assert.equal(data.code, `Checkout offer ${value}%`);
+  assert.equal(data.value, value);
+  assert.equal((await validateCheckout({ items: mist, discountCode: data.code, amount: expectedTotal })).total, expectedTotal);
+}
+console.log('PASS: fallback requires opt-in, preserves valid code, validates canonical amounts server-side.');
