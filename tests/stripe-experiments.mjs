@@ -24,13 +24,13 @@ function runLua(script, keys, args) {
   lua.lua_newtable(L);lua.lua_pushjsfunction(L,()=>{const parsed=JSON.parse(js(lua.lua_tostring(L,1)));array(parsed);return 1;});lua.lua_setfield(L,-2,str('decode'));lua.lua_setglobal(L,str('cjson'));
   const status=lauxlib.luaL_dostring(L,str(script));if(status!==lua.LUA_OK)throw Error(js(lua.lua_tostring(L,-1)));lua.lua_close(L);
 }
-const experiments={active_test:{variants:['control','treatment']},ended_test:{variants:['control'],winner:'control'},draft_test:{variants:['control'],status:'draft'},babygirl_scent_landing_v1:{variants:['control','landing']},shop_pay_checkout_v1:{variants:['control','shop_pay']}};
+const experiments={daddy_first_order_v1:{variants:['control','with_addon'],status:'active'},active_test:{variants:['control','treatment']},ended_test:{variants:['control'],winner:'control'},draft_test:{variants:['control'],status:'draft'},babygirl_scent_landing_v1:{variants:['control','landing']},shop_pay_checkout_v1:{variants:['control','shop_pay']}};
 const env={KV_REST_API_URL:'https://mock.invalid',KV_REST_API_TOKEN:'mock',STRIPE_CHECKOUT_ORIGIN:'https://store.example',STRIPE_CHECKOUT_MODE:'test'};
 const context=vm.createContext({process:{env},console,URL,Intl,Date,Set,JSON,Math,Number,String,Object,fetch:async(_url,options)=>{const command=JSON.parse(options.body);if(command[0]==='EVAL'){if(failMetrics)return {ok:false,json:async()=>({error:'Temporary metric outage'})};const n=Number(command[2]);runLua(command[1],command.slice(3,3+n),command.slice(3+n));return {ok:true,json:async()=>({result:1})};}return {ok:true,json:async()=>({result:redis(command)})};}});
 const mock=values=>new vm.SyntheticModule(Object.keys(values),function(){for(const [k,v]of Object.entries(values))this.setExport(k,v);},{context});
-const helper=new vm.SourceTextModule(await fs.readFile('lib/stripeExperimentPurchase.js','utf8'),{context});await helper.link(spec=>spec.endsWith('/experiments')?mock({EXPERIMENTS:experiments}):mock({STEPS:['added','cart_open','checkout_click','checkout_view','address','payment_step','pay_attempt','purchased'].map(k=>[k,k])}));await helper.evaluate();
+const helper=new vm.SourceTextModule(await fs.readFile('lib/stripeExperimentPurchase.js','utf8'),{context});await helper.link(spec=>spec.endsWith('/experiments')?mock({EXPERIMENTS:experiments}):spec.endsWith('/firstOrderMist')?mock({MIST_TEST:'daddy_first_order_v1'}):mock({STEPS:['added','cart_open','checkout_click','checkout_view','address','payment_step','pay_attempt','purchased'].map(k=>[k,k])}));await helper.evaluate();
 const {snapshotExperimentAttribution:snapshot,recordStripeExperimentPurchase:record}=helper.namespace;
-const modules={'./stripeExperimentPurchase':helper,'./stripeServer':mock({getStripe:()=>({}),getCheckoutStripe:()=>({})}),'./stripeCheckoutServer':mock({getCheckoutStripe:()=>({})}),'./analyticsStore':mock({getOrders:async()=>ledger}),'./orderFulfillment':mock({fulfillOrder:async order=>{fulfills++;ledger.push(order);}})};
+const modules={'./stripeExpressCheckout':mock({walletOrderContact:()=>{throw Error('Not a wallet test');}}),'./stripeExperimentPurchase':helper,'./stripeServer':mock({getStripe:()=>({}),getCheckoutStripe:()=>({})}),'./stripeCheckoutServer':mock({getCheckoutStripe:()=>({})}),'./analyticsStore':mock({getOrders:async()=>ledger}),'./orderFulfillment':mock({fulfillOrder:async order=>{fulfills++;ledger.push(order);}})};
 const completeModule=new vm.SourceTextModule(await fs.readFile('lib/stripeCheckout.js','utf8'),{context});await completeModule.link(spec=>modules[spec]);await completeModule.evaluate();const complete=completeModule.namespace.completeStripeSession;
 const attribution=snapshot({active_test:'treatment',ended_test:'control',draft_test:'control',unknown:'control'},'visitor-123','desktop');assert.deepEqual(Object.keys(attribution.assignments),['active_test']);assert.equal(snapshot({active_test:'wrong'},'visitor-123'),null);assert.equal(snapshot({active_test:'control'},'bad'),null);
 let seq=0;
@@ -59,3 +59,14 @@ await helper.namespace.recordProductOfferPurchase({...offerPending,stripeSession
 assert.equal(offerHash.uncosted_orders,1);assert.equal(offerHash.contribution,86);
 await helper.namespace.recordProductOfferPurchase({...offerPending,stripeSessionId:'cs_offer_excluded',experimentTrackingExcluded:true});assert.equal(offerHash.orders,3);
 console.log('PASS actual offer metric Lua: orders, unique buyers, units, known-cost contribution, mixed-cart coverage, exclusions and replay dedupe');
+
+const daddyPending={amount:47,merchandiseTotal:42,firstOrderMist:true,
+ experimentAttribution:snapshot({daddy_first_order_v1:'with_addon'},'visitor-daddy','mobile')};
+await record(daddyPending,'pi_daddy_1');
+await record(daddyPending,'pi_daddy_1');
+await record({...daddyPending,amount:33,merchandiseTotal:28,firstOrderMist:false},'pi_daddy_2');
+const daddy=hashes.get('exp:daddy_first_order_v1:with_addon');
+assert.equal(daddy.visitors,1);assert.equal(daddy.purchased,1);
+assert.equal(daddy.addon_orders,2);assert.equal(daddy.addon_merchandise,70);
+assert.equal(daddy.addon_attached_orders,1);
+console.log('PASS distinct Daddy order reporting excludes shipping and deduplicates payment retries.');

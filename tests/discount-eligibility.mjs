@@ -4,6 +4,8 @@ import { runInNewContext } from 'node:vm';
 
 // Exercise actual pricing sources with synthetic discount storage and no processor calls.
 const context = {
+  process: {env: {NEXT_PUBLIC_SI_DADDY_FIRST_ORDER_TEST: 'true'}},
+  puertoRicoShippingAddressError: () => null,
   getDiscounts: async () => [{ code: 'QA15', type: 'percent', value: 15 }, { code: 'QA50', type: 'fixed', value: 50 }],
   findPromo: () => null,
   verifyOffer: () => null,
@@ -22,6 +24,7 @@ function load(relativePath, exports) {
 load('../lib/products.js', 'getProductById,UPSELL_ID,UPSELL_PRICE,BABYGIRL_PERFUME_ID,BABYGIRL_PERFUME_TEST_PRICE');
 load('../lib/bodySprayPolicy.js', 'discountableCents,couponSavingsCents');
 load('../lib/shipping.js', 'shippingFor');
+load('../lib/firstOrderMist.js', 'ADDON_ID, ADDON_PRICE, ADDON_LABEL, hasMistOffer');
 load('../lib/shopPayQuote.js', 'quoteShopPayCart');
 load('../lib/validateCheckout.js', 'validateCheckout');
 
@@ -45,3 +48,15 @@ await assert.rejects(() => quoteShopPayCart(mist, 'NO_VALID_CODE'), /no longer v
 assert.equal((await validateCheckout({ items: mist, discountCode: 'QA15', amount: 28.80 })).total, 28.80);
 await assert.rejects(() => validateCheckout({ items: mist, discountCode: 'QA15', amount: 33 }), /total changed/);
 console.log('PASS: single mist, hidden mist set policy, mixed cart, valid/invalid/fixed/no code, unchanged $5 shipping, and Stripe server charge amount; no payment.');
+
+const daddy = {id:'daddy-is-a-state-of-mind', quantity:1,price:0.01,firstOrderMist:true};
+const pair = [...mist,daddy];
+const regularPair = await quoteShopPayCart(pair,'');
+assert.deepEqual([regularPair.items[1].price,regularPair.total],[28,61]);
+const firstPair = await validateCheckout({items:pair,amount:47},{firstOrderMistAllowed:true});
+assert.deepEqual([firstPair.items[1].price,firstPair.merchandiseTotal,firstPair.total],[14,42,47]);
+assert.equal((await quoteShopPayCart(pair,'QA15',null,{firstOrderMistAllowed:true})).total,40.7);
+assert.equal((await quoteShopPayCart([daddy],'',null,{firstOrderMistAllowed:true})).total,33);
+assert.equal((await quoteShopPayCart([mist[0],{...daddy, quantity:2}],'',null,{firstOrderMistAllowed:true})).total,89);
+await assert.rejects(()=>validateCheckout({items:pair,amount:47,firstOrderMistAllowed:true}),/total changed/);
+console.log('PASS: $47 incl. $5 shipping for an eligible pair; regular price for ineligible, forged, or missing anchor; current coupon still accepted.');

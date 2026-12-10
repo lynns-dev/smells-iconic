@@ -2,6 +2,9 @@ import OnePageCheckout from '../components/OnePageCheckout';
 import { isPuertoRicoAddress, puertoRicoShippingAddressError } from '../lib/puertoRicoShipping';
 import { setCheckoutStep } from '../lib/checkoutStage';
 import StripeCheckoutButton from '../components/StripeCheckoutButton';
+import { ADDON_ID, ADDON_PRICE, checkoutEmail, hasMistOffer } from '../lib/firstOrderMist';
+import { exposedExperiments } from '../lib/experiments';
+import { couponSavingsCents, discountableCents } from '../lib/bodySprayPolicy';
 import DeferredStripePayment from '../components/DeferredStripePayment';
 import ExpressStripeCheckout from '../components/ExpressStripeCheckout';
 import { CHECKOUT_WINNER } from '../lib/checkoutExperimentConfig';
@@ -289,7 +292,7 @@ export default function CheckoutPage() {
     return { mounted, settle };
   }, []);
   const router = useRouter();
-  const { cart, total, hydrated, clear, setQty, appliedDiscount, applyDiscount, clearDiscount: clearCartDiscount, canApplyDiscount, codeDiscountAmount, discountedTotal } = useCart();
+  const { cart, total, hydrated, clear, remove, setQty, appliedDiscount, applyDiscount, clearDiscount: clearCartDiscount, canApplyDiscount, codeDiscountAmount, discountedTotal } = useCart();
 
   const [checkoutVariant, setCheckoutVariant] = React.useState(CHECKOUT_WINNER || null);
   const singlePage = checkoutVariant === 'single_page';
@@ -328,6 +331,32 @@ export default function CheckoutPage() {
   const [savedProgress] = React.useState(loadCheckoutProgress);
 
   const [email, setEmail] = React.useState(savedProgress?.email ?? '');
+  const [mistOffer, setMistOffer] = React.useState(null);
+  const [skipMistOffer, setSkipMistOffer] = React.useState(false);
+  const requestedMist = STRIPE_ONLY && hasMistOffer(cart) && !skipMistOffer;
+  const emailForMist = requestedMist ? checkoutEmail(email) : '';
+  const mistItemsSignature = requestedMist ? JSON.stringify(cart.map(({ id, quantity, firstOrderMist }) => ({ id, quantity, firstOrderMist }))) : '';
+  const mistCheck = requestedMist && mistOffer?.email === emailForMist && mistOffer.cart === mistItemsSignature ? mistOffer.status : '';
+  const confirmedMist = mistCheck === 'applies';
+  const checkingMist = requestedMist && !mistCheck;
+  React.useEffect(() => {
+    if (!emailForMist || !mistItemsSignature) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch('/api/first-order-mist', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+          body: JSON.stringify({ email: emailForMist, items: JSON.parse(mistItemsSignature), experiments: exposedExperiments() }),
+        });
+        if (!response.ok) throw new Error('Offer unavailable');
+        const { applies } = await response.json();
+        if (!controller.signal.aborted) setMistOffer({ email: emailForMist, cart: mistItemsSignature, status: applies ? 'applies' : 'unavailable' });
+      } catch {
+        if (!controller.signal.aborted) setMistOffer({ email: emailForMist, cart: mistItemsSignature, status: 'retry' });
+      }
+    }, 350);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [emailForMist, mistItemsSignature]);
   const [newsletter, setNewsletter] = React.useState(savedProgress?.newsletter ?? true);
   // Text opt-in: unticked by default — SMS marketing needs a clear yes.
   const [smsOptIn, setSmsOptIn] = React.useState(false);
@@ -467,10 +496,14 @@ export default function CheckoutPage() {
   const deliveryEstimate = shippingAddressError ? null : checkoutDeliveryEstimate(shipping);
   const stripeDetailsReady = !shippingAddressError && addressEntered && EMAIL_RE.test(email.trim()) && Boolean(shipping.name.trim());
   // Use the same pre-discount subtotal as the server quote.
-  const shippingCost = shippingFor(total);
-  const grandTotal = discountedTotal + shippingCost;
-  const subtotal = cart.reduce((sum, item) => sum + (item.originalPrice ?? item.price) * item.quantity, 0);
-  const discountTotal = subtotal - total;
+  const pricedCart = confirmedMist ? cart.map(item => item.id === ADDON_ID
+    ? { ...item, price: ADDON_PRICE, originalPrice: item.price } : item) : cart;
+  const checkoutTotal = confirmedMist ? pricedCart.reduce((sum, item) => sum + item.price * item.quantity, 0) : total;
+  const checkoutCodeSavings = confirmedMist ? couponSavingsCents(appliedDiscount, discountableCents(pricedCart)) / 100 : codeDiscountAmount;
+  const shippingCost = shippingFor(checkoutTotal);
+  const grandTotal = (confirmedMist ? checkoutTotal - checkoutCodeSavings : discountedTotal) + shippingCost;
+  const subtotal = pricedCart.reduce((sum, item) => sum + (item.originalPrice ?? item.price) * item.quantity, 0);
+  const discountTotal = subtotal - checkoutTotal;
 
   // Wallet handlers can fire long after the render that made them —
   // they read the current form through this ref.
@@ -812,7 +845,7 @@ export default function CheckoutPage() {
     const section = { marginTop: 24 };
     const oneLabel = { fontSize: 14, margin: '16px 0 8px', fontWeight: 600, color: T.ink };
     const separateBillingReady = addressComplete(billing) && Boolean(billing.name.trim());
-    const paymentReady = stripeDetailsReady && stripeReady && (sameBilling || separateBillingReady);
+    const paymentReady = stripeDetailsReady && stripeReady && !checkingMist && (sameBilling || separateBillingReady);
     const showPayment = singlePage || step === 2;
     const continueStyle = { ...bigButton, height: 54, borderRadius: 6, marginTop: 22 };
     // Preserve Stripe's original startup and measurable host on either step.
@@ -821,7 +854,7 @@ export default function CheckoutPage() {
     };
     const submitDelivery = (event) => {
       event.preventDefault();
-      if (!submitting && step === 1) return handleStepSubmit(event);
+      if (!submitting && !checkingMist && step === 1) return handleStepSubmit(event);
     };
     const submitPayment = (event) => {
       event.preventDefault();
@@ -833,6 +866,16 @@ export default function CheckoutPage() {
         <h1 id="checkout-contact" style={stepTitle} ref={singlePage ? undefined : stripeStepHeadingRef} tabIndex={singlePage ? undefined : -1}>Contact</h1>
         <input type="email" placeholder="Email" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)}
           onBlur={handleIdentityBlur} style={{ ...oneInput, marginTop: 12 }} autoComplete="email" required />
+        {(requestedMist || skipMistOffer) && (
+          <div style={{ fontSize: 13, color: T.soft, marginTop: 8 }} aria-live="polite">
+            {confirmedMist ? 'First-order offer applied: Daddy for $14.'
+              : skipMistOffer ? 'Daddy is in your bag at its regular price.'
+              : checkingMist ? 'Enter your checkout email to confirm the $14 first-order offer.'
+              : mistCheck === 'retry' ? 'We couldn’t confirm first-order pricing. You can continue at the regular price or remove Daddy.'
+              : 'The first-order offer is unavailable for this email. Daddy remains at the regular price.'}
+            {!confirmedMist && <button type="button" onClick={() => { remove(ADDON_ID); setSkipMistOffer(false); }} style={{ marginLeft: 8 }}>Remove Daddy</button>}
+          </div>
+        )}
         <label style={checkboxLabel}>
           <input type="checkbox" checked={newsletter} onChange={(e) => setNewsletter(e.target.checked)} />
           Email me with news and offers
@@ -863,12 +906,12 @@ export default function CheckoutPage() {
       <section style={paymentVisibility} aria-hidden={!showPayment} inert={showPayment ? undefined : ''} aria-labelledby="checkout-payment">
         <h2 id="checkout-payment" style={stepTitle} ref={singlePage || step !== 2 ? undefined : stripeStepHeadingRef} tabIndex={singlePage ? undefined : -1}>Payment</h2>
         <p style={{ fontSize: 14, color: T.soft, margin: '5px 0 12px' }}>All transactions are secure and encrypted.</p>
-        <DeferredStripePayment walletMounted={walletBoot.mounted}
+        {!checkingMist && <DeferredStripePayment walletMounted={walletBoot.mounted}
           submitRef={stripeSubmitRef} onReady={setStripeReady} onBusy={setSubmitting} disabled={submitting} onError={setError}
           getBillingAddress={() => sameBilling ? shipping : separateBillingReady ? billing : null}
-          getPayload={() => ({ amount: grandTotal, items: cart, email, shipping,
+          getPayload={() => ({ amount: grandTotal, items: pricedCart, email, shipping, firstOrderMistEmail: confirmedMist ? emailForMist : undefined,
              discountCode: appliedDiscount?.code || '', freeShipping: shippingCost === 0, shippingProtection: 0,
-            eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />
+            eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />}
         <h3 style={oneLabel}>Billing address</h3>
         <label style={{ ...checkboxLabel, marginTop: 0 }}>
           <input type="checkbox" checked={sameBilling} onChange={(e) => setSameBilling(e.target.checked)} />
@@ -884,21 +927,25 @@ export default function CheckoutPage() {
       {submitting ? 'Processing…' : 'Pay now'}
     </button>;
     return (
-      <OnePageCheckout total={grandTotal} summary={<OrderSummaryPanel cart={cart} setQty={setQty} {...totalsProps} {...discountProps} shippingEstimate={deliveryEstimate} />}>
+      <OnePageCheckout total={grandTotal} summary={<OrderSummaryPanel cart={pricedCart} setQty={setQty} {...totalsProps} {...discountProps} codeDiscountAmount={checkoutCodeSavings} shippingEstimate={deliveryEstimate} />}>
         <div ref={formTopRef} />
         <form onSubmit={showPayment ? submitPayment : submitDelivery} style={{ position: 'relative' }}
           aria-label={singlePage ? undefined : showPayment ? 'Payment details' : 'Contact and delivery'}>
           {/* Keep Stripe first in the same form across both steps. */}
-          <ExpressStripeCheckout amount={grandTotal} items={cart} discountCode={appliedDiscount?.code || ''}
+          {checkingMist ? <p style={{ fontSize: 13, color: T.soft }}>
+            Express pay is available after we confirm your first-order price.
+            <button type="button" onClick={() => setSkipMistOffer(true)} style={{ marginLeft: 8 }}>Pay regular price instead</button>
+          </p> : <ExpressStripeCheckout amount={grandTotal} items={pricedCart} discountCode={appliedDiscount?.code || ''}
+            firstOrderMistEmail={confirmedMist ? emailForMist : undefined}
             freeShipping={shippingCost === 0} disabled={submitting} onBusy={setSubmitting} onSettled={walletBoot.settle}
-            getContext={() => ({ eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />
+            getContext={() => ({ eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId(), visitorId: getVisitorId() })} />}
           {!singlePage && <p aria-live="polite" style={{ color: T.soft, fontSize: 13, fontWeight: 600, margin: '0 0 12px' }}>
             {step === 1 ? 'Step 1 of 2 · Delivery' : 'Step 2 of 2 · Payment'}
           </p>}
           {(singlePage || !showPayment) && deliveryFields}
           {!singlePage && !showPayment && <>
             {errorNotice}
-            <button type="submit" disabled={submitting} style={{ ...continueStyle, opacity: submitting ? 0.6 : 1 }}>Continue to payment</button>
+            <button type="submit" disabled={submitting || checkingMist} style={{ ...continueStyle, opacity: submitting || checkingMist ? 0.6 : 1 }}>Continue to payment</button>
           </>}
           {showPayment && !singlePage && <div style={{ background: '#fafafa', border: '1px solid #ddd', borderRadius: 6, padding: '12px 13px', fontSize: 13 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '5px 12px' }}>

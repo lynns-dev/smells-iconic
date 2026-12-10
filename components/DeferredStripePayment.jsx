@@ -7,7 +7,7 @@ import { T } from '../lib/theme';
 import { walletShipping } from '../lib/stripeExpressCheckout';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const cartKey = p => JSON.stringify([Math.round(p.amount * 100), p.items, p.discountCode, p.freeShipping]);
+const cartKey = p => JSON.stringify([Math.round(p.amount * 100), p.items, p.discountCode, p.freeShipping, p.firstOrderMistEmail]);
 const stripeAddress = (a = {}) => ({
   name: a.name?.trim(),
   address: {
@@ -50,13 +50,13 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
     async function open() {
       const publicKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
       if (!publicKey) throw new Error('Payment fields are temporarily unavailable.');
-      const { amount, items, discountCode, freeShipping, eventId, url, attribution, sessionId } = latest.current.getPayload();
+      const { amount, items, discountCode, freeShipping, eventId, url, attribution, sessionId, firstOrderMistEmail } = latest.current.getPayload();
       const Stripe = await loadStripe();
       if (closed || latest.current.key !== key) return;
       const response = await paymentFetch('/api/stripe/session', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ checkoutFlow: 'delivery', amount, items, discountCode, freeShipping, shippingProtection: 0,
-          eventId, url, attribution, sessionId, visitorId: getVisitorId(), experiments: exposedExperiments(),
+          eventId, url, attribution, sessionId, firstOrderMistEmail, visitorId: getVisitorId(), experiments: exposedExperiments(),
           experimentDevice: window.matchMedia('(max-width: 760px)').matches ? 'mobile' : 'desktop' }),
       });
       const data = await response.json();

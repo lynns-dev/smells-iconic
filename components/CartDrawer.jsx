@@ -8,6 +8,7 @@ import { loadStripe } from '../lib/stripeJs';
 import TopBanner from './TopBanner';
 import { shippingFor } from '../lib/shipping';
 import { useVariant, exposeExperiment } from '../lib/experiments';
+import { ADDON_ID, ADDON_PRICE, MIST_TEST, canOfferMist, hasMistOffer } from '../lib/firstOrderMist';
 import { getProductById, UPSELL_ID, UPSELL_PRICE, thumbImages } from '../lib/products';
 
 
@@ -25,6 +26,13 @@ export default function CartDrawer({
   const discountTotal = subtotal - total;
   const shippingCost = shippingFor();
   const checkoutCtaVariant = useVariant('cart_checkout_cta');
+  const firstOrderArm = useVariant(MIST_TEST);
+  const daddy = getProductById(ADDON_ID);
+  const eligibleMistBag = Boolean(add && daddy && !daddy.archived && canOfferMist(cart));
+  React.useEffect(() => {
+    if (open && eligibleMistBag) exposeExperiment(MIST_TEST);
+  }, [open, eligibleMistBag]);
+
 
 
   // Warm the shared Stripe script once the buyer opens a nonempty cart.
@@ -129,6 +137,24 @@ export default function CartDrawer({
               <button onClick={() => { trackCart('item_removed', { name: item.name }); remove(item.id); }} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: T.soft, alignSelf: 'flex-start' }}>Remove</button>
             </div>
           ))}
+
+        {eligibleMistBag && firstOrderArm === 'with_addon' && (
+          <div style={upsellBox}>
+            <div style={upsellImg}><ProductVisual id={daddy.id} images={thumbImages(daddy)} alt={daddy.name} width={64} /></div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ ...S.label, fontSize: 9 }}>First order · second mist half off</div>
+              <div style={{ fontSize: 16, fontWeight: 600, marginTop: 4 }}>Daddy Is a State of Mind</div>
+              <div style={{ fontSize: 12, color: T.soft, marginTop: 2 }}>Smoky tobacco, saffron and burnt vanilla. <strong>${ADDON_PRICE}</strong> on your first order, confirmed at checkout.</div>
+            </div>
+            <button type="button" aria-label="Add Daddy first-order offer" onClick={() => add(daddy, 1, { firstOrderMist: true })}
+              style={{ ...S.btnFill, height: 38, padding: '0 12px', flexShrink: 0 }}>Add</button>
+          </div>
+        )}
+        {hasMistOffer(cart) && (
+          <p style={{ fontSize: 12, color: T.soft }}>
+            <strong>Save $14 on your first order.</strong> The price is confirmed with your checkout email. No code needed.
+          </p>
+        )}
 
         {showUpsell && (
           <div style={upsellBox}>

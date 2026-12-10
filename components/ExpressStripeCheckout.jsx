@@ -5,15 +5,15 @@ import { paymentFetch } from '../lib/paymentFetch';
 import { T } from '../lib/theme';
 import { canConfirmWalletShipping } from '../lib/stripeExpressCheckout';
 
-export default function ExpressStripeCheckout({ amount, items, discountCode, freeShipping, getContext, disabled, onBusy, onAvailable, onSettled }) {
+export default function ExpressStripeCheckout({ amount, items, discountCode, freeShipping, firstOrderMistEmail, getContext, disabled, onBusy, onAvailable, onSettled }) {
   const [available, setAvailable] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [startup, setStartup] = React.useState('pending');
   const [error, setError] = React.useState('');
   const mount = React.useRef(null);
   const latest = React.useRef(null);
-  const key = JSON.stringify([amount, items.map(i => [i.id, i.quantity, i.price]), discountCode, freeShipping]);
-  latest.current = { key, amount, items, discountCode, freeShipping, getContext, disabled, onBusy, onAvailable, onSettled };
+  const key = JSON.stringify([amount, items.map(i => [i.id, i.quantity, i.price]), discountCode, freeShipping, firstOrderMistEmail]);
+  latest.current = { key, amount, items, discountCode, freeShipping, firstOrderMistEmail, getContext, disabled, onBusy, onAvailable, onSettled };
 
   React.useEffect(() => {
     const pk = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
@@ -117,7 +117,12 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
         setError('');
         latest.current.onBusy?.(true);
         try {
-          const result = await actions.confirm({ expressCheckoutConfirmEvent: event });
+          const confirmedEmail = latest.current.firstOrderMistEmail;
+          const walletEmail = event.billingDetails?.email?.trim().toLowerCase();
+          if (confirmedEmail && walletEmail && walletEmail !== confirmedEmail) {
+            throw new Error('Use the same email in your wallet and checkout to keep this first-order price, or pay by card.');
+          }
+          const result = await actions.confirm({ expressCheckoutConfirmEvent: event, ...(confirmedEmail ? { email: confirmedEmail } : {}) });
           if (result.type === 'error') throw new Error(result.error.message);
           if (result.type !== 'success' || !result.session?.id) throw new Error('Could not verify this payment. Check your wallet before trying again.');
           window.location.assign(`/stripe-return?session_id=${encodeURIComponent(result.session.id)}`);
@@ -144,13 +149,16 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
-          ...order.getContext(), checkoutFlow: 'express', amount: order.amount,
+          ...order.getContext(), checkoutFlow: 'express', amount: order.amount, firstOrderMistEmail: order.firstOrderMistEmail,
           items: order.items, discountCode: order.discountCode, freeShipping: order.freeShipping,
           shippingProtection: 0, experiments: exposedExperiments(),
           experimentDevice: window.matchMedia('(max-width: 760px)').matches ? 'mobile' : 'desktop',
         }),
       }).then(async response => {
-        if (!response.ok) throw new Error('Express checkout is unavailable.');
+        if (!response.ok) {
+          if (response.status === 409 && order.firstOrderMistEmail) setError('The first-order price could not be confirmed. Review the email or remove the add-on.');
+          throw new Error('Express checkout is unavailable.');
+        }
         return (await response.json()).clientSecret;
       });
       const [Stripe, clientSecret] = await Promise.all([stripe, session]);
