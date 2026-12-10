@@ -4,6 +4,7 @@ import { T, S } from '../lib/theme';
 import ProductVisual from './ProductVisual';
 import PopularBadge from './PopularBadge';
 import { trackCart } from '../lib/cartTracking';
+import { loadStripe } from '../lib/stripeJs';
 import TopBanner from './TopBanner';
 import { shippingFor } from '../lib/shipping';
 import { useVariant, exposeExperiment } from '../lib/experiments';
@@ -25,6 +26,16 @@ export default function CartDrawer({
   const shippingCost = shippingFor();
   const checkoutCtaVariant = useVariant('cart_checkout_cta');
 
+
+  // Warm the shared Stripe script once the buyer opens a nonempty cart.
+  // No payment session is created until they actually reach checkout.
+  const warmStripe = open && cart.length > 0;
+  React.useEffect(() => {
+    if (warmStripe && process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY &&
+        process.env.NEXT_PUBLIC_STRIPE_EXPRESS_EARLY_ENABLED !== 'false') {
+      loadStripe().catch(() => {});
+    }
+  }, [warmStripe]);
 
   // Cart drop-off report (lib/cartFunnel.js): opening the cart, and closing
   // it again without heading to checkout — with what they were looking at

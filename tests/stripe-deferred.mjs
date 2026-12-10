@@ -31,7 +31,7 @@ const mod=new vm.SourceTextModule(code,{context});
 const wallet=new vm.SourceTextModule(await fs.readFile('lib/stripeExpressCheckout.js','utf8'),{context});
 await mod.link(spec=>{
   if(spec.includes('stripeExpressCheckout')) return wallet;
-  const values=spec.startsWith('@babel/runtime/')?{default:require('next/dist/compiled/'+spec)}:spec==='react'?{default:React}:spec.includes('StripeCheckoutButton')?{loadStripe:async()=>()=>({initCheckoutElementsSdk:()=>sdk})}:spec.includes('paymentFetch')?{paymentFetch:async(_url,o)=>{const data=JSON.parse(o.body);requests.push(data);amount=Math.round(data.amount*100);return{ok:true,json:async()=>({clientSecret:'mock',deliveryReference:'test-ref',sessionId:'cs_test_mock'})};}}:spec.includes('experiments')?{exposedExperiments:()=>({})}:spec.includes('theme')?{T:{ink:'#000'}}:{getVisitorId:()=> 'test'};
+  const values=spec.startsWith('@babel/runtime/')?{default:require('next/dist/compiled/'+spec)}:spec==='react'?{default:React}:spec.includes('stripeJs')?{loadStripe:async()=>()=>({initCheckoutElementsSdk:()=>sdk})}:spec.includes('paymentFetch')?{paymentFetch:async(_url,o)=>{const data=JSON.parse(o.body);requests.push(data);amount=Math.round(data.amount*100);return{ok:true,json:async()=>({clientSecret:'mock',deliveryReference:'test-ref',sessionId:'cs_test_mock'})};}}:spec.includes('experiments')?{exposedExperiments:()=>({})}:spec.includes('theme')?{T:{ink:'#000'}}:{getVisitorId:()=> 'test'};
   return new vm.SyntheticModule(Object.keys(values),function(){for(const[k,v]of Object.entries(values))this.setExport(k,v);},{context});
 });
 await mod.evaluate();

@@ -1,5 +1,5 @@
 import React from 'react';
-import { loadStripe } from './StripeCheckoutButton';
+import { loadStripe } from '../lib/stripeJs';
 import { paymentFetch } from '../lib/paymentFetch';
 import { exposedExperiments } from '../lib/experiments';
 import { getVisitorId } from '../lib/session';

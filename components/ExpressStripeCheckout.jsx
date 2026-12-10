@@ -1,5 +1,5 @@
 import React from 'react';
-import { loadStripe } from './StripeCheckoutButton';
+import { loadStripe } from '../lib/stripeJs';
 import { exposedExperiments } from '../lib/experiments';
 import { paymentFetch } from '../lib/paymentFetch';
 import { T } from '../lib/theme';
@@ -7,6 +7,7 @@ import { canConfirmWalletShipping } from '../lib/stripeExpressCheckout';
 
 export default function ExpressStripeCheckout({ amount, items, discountCode, freeShipping, getContext, disabled, onBusy, onAvailable, onSettled }) {
   const [available, setAvailable] = React.useState(false);
+  const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
   const mount = React.useRef(null);
   const latest = React.useRef(null);
@@ -16,75 +17,85 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
   React.useEffect(() => {
     const pk = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
     const order = latest.current;
-    if (!pk || process.env.NEXT_PUBLIC_STRIPE_EXPRESS_EARLY_ENABLED === 'false' ||
-        !order.items.length || !Number.isFinite(order.amount) || order.amount <= 0) {
-      order.onSettled?.();
-      return;
-    }
-    let closed = false;
-    let confirming = false;
-    let express;
-    let measureTimer;
     setAvailable(false);
     setError('');
     order.onAvailable?.(false);
+    if (!pk || process.env.NEXT_PUBLIC_STRIPE_EXPRESS_EARLY_ENABLED === 'false' ||
+        !order.items.length || !Number.isFinite(order.amount) || order.amount <= 0) {
+      setLoading(false);
+      order.onSettled?.();
+      return;
+    }
 
+    const controller = new AbortController();
+    let closed = false;
+    let confirming = false;
+    let finished = false;
+    let express;
+    let measureTimer;
+    let mountTimer;
+    const current = () => !closed && latest.current.key === key;
+    const active = () => current() && !finished;
+    setLoading(true);
+
+    const clearMountTimers = () => {
+      clearTimeout(measureTimer);
+      clearTimeout(mountTimer);
+    };
+    const dispose = () => {
+      const old = express;
+      express = undefined;
+      old?.destroy();
+    };
     const settled = shown => {
-      if (closed || latest.current.key !== key) return;
+      if (!active()) return;
+      finished = true;
+      clearTimeout(deadline);
+      clearMountTimers();
+      if (!shown) {
+        controller.abort();
+        dispose();
+      }
       setAvailable(shown);
+      setLoading(false);
       latest.current.onAvailable?.(shown);
       latest.current.onSettled?.();
     };
+    const deadline = setTimeout(() => settled(false), 12500);
 
-    async function initialize(existingSecret) {
-      const Stripe = await loadStripe();
-      if (closed || latest.current.key !== key) return;
-      const data = existingSecret ? null : await paymentFetch('/api/stripe/session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...order.getContext(), checkoutFlow: 'express', amount: order.amount,
-          items: order.items, discountCode: order.discountCode, freeShipping: order.freeShipping,
-          shippingProtection: 0, experiments: exposedExperiments(),
-          experimentDevice: window.matchMedia('(max-width: 760px)').matches ? 'mobile' : 'desktop',
-        }),
-      });
-      if (closed || latest.current.key !== key) return;
-      if (data && !data.ok) { settled(false); return; }
-      const clientSecret = existingSecret || (await data.json()).clientSecret;
-      if (closed || !mount.current || latest.current.key !== key) return;
-      if (!clientSecret) { settled(false); return; }
-      const sdk = Stripe(pk).initCheckoutElementsSdk({ clientSecret });
-      const loaded = await sdk.loadActions();
-      if (closed || !mount.current || latest.current.key !== key) return;
-      if (loaded.type !== 'success') { settled(false); return; }
-      express = sdk.createExpressCheckoutElement({ buttonHeight: 48, layout: { maxColumns: 3, maxRows: 2 } });
-      express.on('ready', event => {
-        if (closed || latest.current.key !== key) return;
-        const methods = event.availablePaymentMethods;
-        const shown = Object.values(methods || {}).some(value => value === true);
-        if (!shown) { settled(false); return; }
-        // Stripe can report eligible methods before producing a visible row.
-        // Retry one empty mount with the same Session, never after a click.
-        const checkRow = (retryIfEmpty = true) => {
-          if (closed || latest.current.key !== key || confirming) return;
+    function mountWallet(sdk, actions, retried = false) {
+      if (!active() || !mount.current) return;
+      clearMountTimers();
+      dispose();
+      const element = sdk.createExpressCheckoutElement({ buttonHeight: 48, layout: { maxColumns: 3, maxRows: 2 } });
+      express = element;
+      const thisMount = () => active() && express === element;
+      const recover = () => {
+        if (!thisMount() || confirming) return;
+        // Reuse the same verified Session rather than submitting another request.
+        if (retried) { settled(false); return; }
+        try { mountWallet(sdk, actions, true); } catch { settled(false); }
+      };
+      element.on('ready', event => {
+        if (!thisMount()) return;
+        if (!Object.values(event.availablePaymentMethods || {}).some(value => value === true)) {
+          settled(false);
+          return;
+        }
+        // An eligible wallet can announce readiness before its row has a height.
+        const checkRow = (delay) => {
+          if (!thisMount() || confirming) return;
           const frame = mount.current?.querySelector('iframe[title="Secure express checkout frame"]') || mount.current?.querySelector('iframe');
           if (frame?.getBoundingClientRect().height >= 24) { settled(true); return; }
-          if (retryIfEmpty) {
-            measureTimer = setTimeout(() => checkRow(false), 450);
-            return;
-          }
-          if (existingSecret) { settled(false); return; }
-          express?.destroy();
-          express = undefined;
-          initialize(clientSecret).catch(() => settled(false));
+          if (delay === null) { recover(); return; }
+          clearTimeout(measureTimer);
+          measureTimer = setTimeout(() => checkRow(delay === 100 ? 450 : null), delay);
         };
-        clearTimeout(measureTimer);
-        measureTimer = setTimeout(checkRow, 100);
+        checkRow(100);
       });
-      express.on('loaderror', () => settled(false));
-      express.on('confirm', async event => {
-        if (closed || confirming || latest.current.disabled || latest.current.key !== key) {
+      element.on('loaderror', recover);
+      element.on('confirm', async event => {
+        if (!current() || express !== element || confirming || latest.current.disabled) {
           event.paymentFailed?.({ reason: 'fail' });
           return;
         }
@@ -97,7 +108,7 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
         setError('');
         latest.current.onBusy?.(true);
         try {
-          const result = await loaded.actions.confirm({ expressCheckoutConfirmEvent: event });
+          const result = await actions.confirm({ expressCheckoutConfirmEvent: event });
           if (result.type === 'error') throw new Error(result.error.message);
           if (result.type !== 'success' || !result.session?.id) throw new Error('Could not verify this payment. Check your wallet before trying again.');
           window.location.assign(`/stripe-return?session_id=${encodeURIComponent(result.session.id)}`);
@@ -109,29 +120,60 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
           if (!closed) latest.current.onBusy?.(false);
         }
       });
-      express.mount(mount.current);
+      mountTimer = setTimeout(recover, 5500);
+      element.mount(mount.current);
     }
 
-    const timer = setTimeout(() => {
-      initialize().catch(() => {
-        settled(false);
+    async function initialize() {
+      // Start both independent jobs now. Stripe.js may already be warm from the cart.
+      const stripe = loadStripe().catch(err => {
+        if (!active()) throw err;
+        return loadStripe();
       });
-    }, 150);
+      const session = paymentFetch('/api/stripe/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          ...order.getContext(), checkoutFlow: 'express', amount: order.amount,
+          items: order.items, discountCode: order.discountCode, freeShipping: order.freeShipping,
+          shippingProtection: 0, experiments: exposedExperiments(),
+          experimentDevice: window.matchMedia('(max-width: 760px)').matches ? 'mobile' : 'desktop',
+        }),
+      }).then(async response => {
+        if (!response.ok) throw new Error('Express checkout is unavailable.');
+        return (await response.json()).clientSecret;
+      });
+      const [Stripe, clientSecret] = await Promise.all([stripe, session]);
+      if (!active()) return;
+      if (!clientSecret) { settled(false); return; }
+      const sdk = Stripe(pk).initCheckoutElementsSdk({ clientSecret });
+      const loaded = await sdk.loadActions();
+      if (!active()) return;
+      if (loaded.type !== 'success') { settled(false); return; }
+      mountWallet(sdk, loaded.actions);
+    }
+
+    initialize().catch(() => settled(false));
     return () => {
       closed = true;
-      clearTimeout(timer);
-      clearTimeout(measureTimer);
-      express?.destroy();
+      controller.abort();
+      clearTimeout(deadline);
+      clearMountTimers();
+      dispose();
       if (confirming) order.onBusy?.(false);
     };
   }, [key]);
 
-  // Stripe measures the host as it decides which buttons fit. Keep the
-  // pending mount measurable on cold loads without showing an empty row.
-  return <div style={{ position: 'relative' }}><section aria-label="Express checkout" aria-hidden={!available}
-    style={available ? { marginBottom: 20 } : { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, pointerEvents: 'none' }}>
+  // Keep the wallet host measurable while Stripe decides which buttons fit.
+  // A short loading label leaves regular checkout usable without a refresh.
+  return <div style={{ position: 'relative' }}><section aria-label="Express checkout" aria-hidden={!available && !loading}
+    style={available || loading ? { marginBottom: 20 } : { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, pointerEvents: 'none' }}>
     <p style={{ fontSize: 12, color: T.soft, textAlign: 'center', margin: '0 0 10px' }}>Express checkout</p>
-    <div ref={mount} style={{ minHeight: 48 }} />
+    <div style={{ position: 'relative', minHeight: 48 }}>
+      {loading && <p role="status" style={{ display: 'grid', placeItems: 'center', minHeight: 48, margin: 0, fontSize: 12, color: T.soft }}>Loading express options…</p>}
+      <div ref={mount} aria-hidden={!available} style={available ? { minHeight: 48 } : { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, pointerEvents: 'none', minHeight: 48 }} />
+    </div>
     {error && <p role="alert" style={{ margin: '8px 0', color: '#a13d2b' }}>{error}</p>}
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 14, color: T.soft, fontSize: 12 }}>
       <span style={{ flex: 1, height: 1, background: T.line }} /><span>OR</span><span style={{ flex: 1, height: 1, background: T.line }} />
