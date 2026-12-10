@@ -4,7 +4,7 @@ import { paymentFetch } from '../lib/paymentFetch';
 import { exposedExperiments } from '../lib/experiments';
 import { getVisitorId } from '../lib/session';
 import { T } from '../lib/theme';
-import { walletShipping } from '../lib/stripeExpressCheckout';
+import { firstOrderStripeTotalMatches, walletShipping } from '../lib/stripeExpressCheckout';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const cartKey = p => JSON.stringify([Math.round(p.amount * 100), p.items, p.discountCode, p.freeShipping, p.firstOrderMistEmail]);
@@ -87,7 +87,10 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
           throw new Error('Your order total changed. Refresh checkout before paying.');
         }
       };
-      checkTotal();
+      // A discounted shared session also offers a Stripe shipping rate. It
+      // might not be selected until delivery is entered, so confirm the full
+      // amount after that instead of blocking the card form from mounting.
+      if (!firstOrderMistEmail) checkTotal();
       payment = sdk.createPaymentElement({
         // Show every eligible Stripe method without a separate More menu.
         // A shortcut in the express row isn't a prerequisite for availability.
@@ -125,7 +128,12 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
             myControl.savedPhone = phone;
           }
           if (closed || latest.current.key !== key) return;
-          checkTotal();
+          if (current.firstOrderMistEmail) {
+            if (!await firstOrderStripeTotalMatches(loaded.actions, current.amount)) {
+              throw new Error('Stripe shows a different total. Return to delivery to review your bag before paying.');
+            }
+          } else checkTotal();
+          if (closed || latest.current.key !== key) return;
           const result = await loaded.actions.confirm({
             email: current.email.trim(), shippingAddress: delivery, billingAddress: stripeAddress(billing),
           });

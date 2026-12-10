@@ -3,7 +3,7 @@ import { loadStripe } from '../lib/stripeJs';
 import { exposedExperiments } from '../lib/experiments';
 import { paymentFetch } from '../lib/paymentFetch';
 import { T } from '../lib/theme';
-import { canConfirmWalletShipping } from '../lib/stripeExpressCheckout';
+import { canConfirmWalletShipping, firstOrderStripeTotalMatches } from '../lib/stripeExpressCheckout';
 
 export default function ExpressStripeCheckout({ amount, items, discountCode, freeShipping, firstOrderMistEmail, getContext, disabled, onBusy, onAvailable, onSettled }) {
   const [available, setAvailable] = React.useState(false);
@@ -122,12 +122,10 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
           if (confirmedEmail && walletEmail && walletEmail !== confirmedEmail) {
             throw new Error('Use the same email in your wallet and checkout to keep this first-order price, or pay by card.');
           }
-          if (confirmedEmail) {
-            const { total, currency } = actions.getSession();
-            if (currency?.toLowerCase() !== 'usd' || total?.total?.minorUnitsAmount !== Math.round(latest.current.amount * 100)) {
-              throw new Error('The wallet shows a different total. Return to delivery to review your bag before paying.');
-            }
+          if (confirmedEmail && !await firstOrderStripeTotalMatches(actions, latest.current.amount)) {
+            throw new Error('The wallet shows a different total. Return to delivery to review your bag before paying.');
           }
+          if (!current() || express !== element) { event.paymentFailed?.({ reason: 'fail' }); return; }
           const result = await actions.confirm({ expressCheckoutConfirmEvent: event, ...(confirmedEmail ? { email: confirmedEmail } : {}) });
           if (result.type === 'error') throw new Error(result.error.message);
           if (result.type !== 'success' || !result.session?.id) throw new Error('Could not verify this payment. Check your wallet before trying again.');

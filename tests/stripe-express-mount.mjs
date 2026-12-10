@@ -58,9 +58,9 @@ async function fixture({offerEmail, amount = 33} = {}) {
       return {ok: true, json: async () => ({clientSecret: 'mock'})};
     }},
     experiments: {exposedExperiments: () => ({})}, theme: {T: {ink: '#000'}},
-    stripeExpressCheckout: {canConfirmWalletShipping: () => true},
   };
-  await mod.link(spec => {
+  await mod.link(async spec => {
+    if (spec.includes('stripeExpressCheckout')) return new vm.SourceTextModule(fs.readFileSync('lib/stripeExpressCheckout.js','utf8'),{context});
     const vals = spec.startsWith('@babel/runtime/') ? {default: require('next/dist/compiled/' + spec)} : fixtures[spec.split('/').at(-1)];
     return new vm.SyntheticModule(Object.keys(vals), function () {
       for (const [k,v] of Object.entries(vals)) this.setExport(k,v);
@@ -109,7 +109,7 @@ qa.height(56);
 qa.handlers().ready({availablePaymentMethods: {amazonPay: true}});
 assert.equal(qa.counts.settled, 1);
 assert.doesNotMatch(JSON.stringify(qa.render()), /Loading express options/);
-await qa.handlers().confirm({});
+await qa.handlers().confirm({expressPaymentType:'amazon_pay'});
 assert.equal(qa.counts.confirm, 1);
 qa.close();
 assert.equal(qa.counts.destroyed, 2);
@@ -160,7 +160,7 @@ await offer.release();
 offer.height(56);
 offer.handlers().ready({availablePaymentMethods:{applePay:true}});
 let declined = 0;
-const event = email => ({billingDetails:{email},paymentFailed:()=>declined++});
+const event = email => ({expressPaymentType:'amazon_pay',billingDetails:{email},paymentFailed:()=>declined++});
 await offer.handlers().confirm(event('different@example.test'));
 assert.equal(declined,1);
 assert.equal(offer.counts.confirm,0);
