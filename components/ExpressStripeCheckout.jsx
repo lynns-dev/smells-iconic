@@ -68,7 +68,7 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
     };
     const deadline = setTimeout(() => settled(false, 'startup-timeout'), 12500);
 
-    function mountWallet(sdk, actions, retried = false) {
+    function mountWallet(sdk, actionsReady, retried = false) {
       if (!active() || !mount.current) return;
       clearMountTimers();
       dispose();
@@ -79,7 +79,7 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
         if (!thisMount() || confirming) return;
         // Reuse the same verified Session rather than submitting another request.
         if (retried) { settled(false, reason); return; }
-        try { mountWallet(sdk, actions, true); } catch { settled(false); }
+        try { mountWallet(sdk, actionsReady, true); } catch { settled(false); }
       };
       element.on('ready', event => {
         if (!thisMount()) return;
@@ -96,7 +96,12 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
           const frames = [...(mount.current?.querySelectorAll('iframe') || [])];
           const expressFrame = frames.find(frame => frame.title === 'Secure express checkout frame');
           const candidates = expressFrame ? [expressFrame] : frames;
-          if (candidates.some(frame => frame.getBoundingClientRect().height >= 24)) { settled(true); return; }
+          if (candidates.some(frame => frame.getBoundingClientRect().height >= 24)) {
+            actionsReady.then(loaded => {
+              if (thisMount() && loaded.type === 'success') settled(true);
+            }).catch(() => settled(false, 'sdk-error'));
+            return;
+          }
           if (!remaining) { recover('invisible-frame'); return; }
           clearTimeout(measureTimer);
           measureTimer = setTimeout(() => checkRow(remaining - 1), 125);
@@ -118,6 +123,12 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
         setError('');
         latest.current.onBusy?.(true);
         try {
+          const loaded = await actionsReady;
+          if (!current() || express !== element || loaded.type !== 'success') {
+            event.paymentFailed?.({ reason: 'fail' });
+            return;
+          }
+          const { actions } = loaded;
           const confirmedEmail = latest.current.firstOrderMistEmail;
           const walletEmail = event.billingDetails?.email?.trim().toLowerCase();
           if (confirmedEmail && walletEmail && walletEmail !== confirmedEmail) {
@@ -170,10 +181,14 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
       if (!active()) return;
       if (!clientSecret) { settled(false, 'missing-session'); return; }
       const sdk = Stripe(pk).initCheckoutElementsSdk({ clientSecret });
-      const loaded = await sdk.loadActions();
-      if (!active()) return;
-      if (loaded.type !== 'success') { settled(false, 'sdk-error'); return; }
-      mountWallet(sdk, loaded.actions);
+      const actionsReady = sdk.loadActions();
+      // Start the frame while Stripe prepares its confirmation actions.
+      try {
+        mountWallet(sdk, actionsReady);
+      } finally {
+        const loaded = await actionsReady;
+        if (loaded.type !== 'success') settled(false, 'sdk-error');
+      }
     }
 
     initialize().catch(err => settled(false, err?.message === 'Express checkout is unavailable.' ? 'session-error' : 'load-error'));
