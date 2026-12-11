@@ -26,7 +26,7 @@ export default function TopBanner() {
     <>
     <div style={styles.promo}>15% off with code <strong>JINGLE15</strong></div>
     <div className="top-banner" style={styles.bar}>
-      <div className="top-banner-item" style={styles.item}><ShipIcon /><span>$5 Flat-Rate Shipping</span></div>
+      <div className="top-banner-item" style={styles.item}><ShipIcon /><span>Free Shipping Over $50</span></div>
       <div className="top-banner-item" style={styles.item}><ReturnIcon /><span>45-Day Money-Back Guarantee</span></div>
       <style jsx>{`
         @media (max-width: 680px) {
