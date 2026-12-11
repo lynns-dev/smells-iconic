@@ -24,7 +24,7 @@ export default function CartDrawer({
 
   const subtotal = cart.reduce((sum, item) => sum + (item.originalPrice ?? item.price) * item.quantity, 0);
   const discountTotal = subtotal - total;
-  const shippingCost = shippingFor();
+  const shippingCost = shippingFor(total);
   const checkoutCtaVariant = useVariant('cart_checkout_cta');
   const firstOrderArm = useVariant(MIST_TEST);
   const daddy = getProductById(ADDON_ID);
