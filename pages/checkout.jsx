@@ -3,7 +3,7 @@ import OnePageCheckout from '../components/OnePageCheckout';
 import { isPuertoRicoAddress, puertoRicoShippingAddressError } from '../lib/puertoRicoShipping';
 import { setCheckoutStep } from '../lib/checkoutStage';
 import StripeCheckoutButton from '../components/StripeCheckoutButton';
-import { ADDON_ID, ADDON_PRICE, checkoutEmail, hasMistOffer } from '../lib/firstOrderMist';
+import { ADDON_ID, ADDON_PRICE, MIST_TEST_ON, checkoutEmail, hasMistOffer } from '../lib/firstOrderMist';
 import { exposedExperiments } from '../lib/experiments';
 import { couponSavingsCents, discountableCents } from '../lib/bodySprayPolicy';
 import DeferredStripePayment from '../components/DeferredStripePayment';
@@ -615,7 +615,8 @@ export default function CheckoutPage() {
   // after they actually leave, not 10 minutes after their last keystroke.
   const lastSavedContactRef = React.useRef('');
   const contactRef = React.useRef({});
-  contactRef.current = { email, shipping, newsletter, smsOptIn, cart, explicitEmailOptIn, checkoutRecoveryConflictingOffer: requestedMist || (codeDiscountAmount > 0 && !appliedDiscount?.automatic) || cart.some(i => i.upsell || i.firstOrderMist) };
+  // Saved bags can still carry a marker from a disabled first-order test.
+  contactRef.current = { email, shipping, newsletter, smsOptIn, cart, explicitEmailOptIn, checkoutRecoveryConflictingOffer: requestedMist || (codeDiscountAmount > 0 && !appliedDiscount?.automatic) || cart.some(i => i.upsell || (MIST_TEST_ON && i.firstOrderMist)) };
   const saveContact = React.useCallback((force = false) => {
     const { email, shipping, newsletter, smsOptIn, cart, explicitEmailOptIn, checkoutRecoveryConflictingOffer } = contactRef.current;
     const cleanEmail = email.trim();
