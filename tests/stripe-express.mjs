@@ -26,7 +26,7 @@ const kv = async ([cmd, key, value, ...args]) => {
   }
   return 'OK';
 };
-const context = vm.createContext({ console, URL, Date, Intl, process: { env }, fetch: async (_url, options) => ({ ok: true, json: async () => ({ result: await kv(JSON.parse(options.body)) }) }) });
+const context = vm.createContext({ console, URL, Date, Intl, performance, process: { env }, fetch: async (_url, options) => ({ ok: true, json: async () => ({ result: await kv(JSON.parse(options.body)) }) }) });
 const src = path => readFile(path, 'utf8').then(source => new vm.SourceTextModule(source, { context }));
 const mock = values => new vm.SyntheticModule(Object.keys(values), function () {
   for (const [key, value] of Object.entries(values)) this.setExport(key, value);
@@ -105,7 +105,7 @@ const fulfill = await src('lib/stripeCheckout.js');
 await fulfill.link(link);
 await fulfill.evaluate();
 const start = async (body, requestOrigin = origin) => {
-  const res = { status(code) { this.code = code; return this; }, json(data) { this.data = data; return this; } };
+  const res = { setHeader() {}, status(code) { this.code = code; return this; }, json(data) { this.data = data; return this; } };
   await route.namespace.default({ method: 'POST', headers: { origin: requestOrigin }, body }, res);
   return res;
 };

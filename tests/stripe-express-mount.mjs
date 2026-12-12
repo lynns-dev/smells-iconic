@@ -9,16 +9,23 @@ const {code} = babel.transformFileSync('components/ExpressStripeCheckout.jsx', {
   presets: [[require.resolve('next/babel'), {'preset-env': {modules: false, targets: {node: 'current'}}, 'preset-react': {runtime: 'classic'}}]],
 });
 async function pump() { for (let i = 0; i < 16; i++) await Promise.resolve(); }
-async function fixture({offerEmail, amount = 33} = {}) {
+async function fixture({offerEmail, amount = 33, preparing = false} = {}) {
   let height = 8, frame, timers = new Map(), id = 0, slots = [], effects = [], cursor = 0, handlers, releaseStripe, failStripe, providerAmount = amount;
   const counts = { api: 0, elements: 0, destroyed: 0, settled: 0, script: 0, confirm: 0 };
   const React = {
     createElement: (type, props, ...children) => ({type, props: {...props, children}}),
     useState: value => { const i = cursor++; slots[i] ??= value; return [slots[i], v => { slots[i] = v; }]; },
     useRef: value => { const i = cursor++; return slots[i] ??= {current: value}; },
-    useEffect: cb => { const i = cursor++; if (!slots[i]) { slots[i] = true; effects.push(cb); } },
+    useEffect: (cb, deps) => {
+      const i = cursor++;
+      const previous = slots[i];
+      if (!previous || !deps.every((value, j) => Object.is(value, previous.deps[j]))) {
+        const slot = slots[i] = { deps };
+        effects.push(() => { previous?.cleanup?.(); slot.cleanup = cb(); });
+      }
+    },
   };
-  const props = {amount, firstOrderMistEmail: offerEmail, items: [{id: 'p', quantity: 1, price: 28}], getContext: () => ({}), onSettled: () => counts.settled++};
+  const props = {amount, preparing, firstOrderMistEmail: offerEmail, items: [{id: 'p', quantity: 1, price: 28}], getContext: () => ({}), onSettled: () => counts.settled++};
   const context = vm.createContext({
     process: {env: {NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: 'mock'}},
     window: {matchMedia: () => ({matches: false}), location: {assign: () => {}}},
@@ -54,7 +61,10 @@ async function fixture({offerEmail, amount = 33} = {}) {
     }},
     paymentFetch: {paymentFetch: async (_url, options) => {
       counts.api++;
-      assert.equal(JSON.parse(options.body).checkoutFlow, 'express');
+      const data = JSON.parse(options.body);
+      assert.equal(data.checkoutFlow, 'express');
+      counts.lastAmount = data.amount;
+      counts.lastCode = data.discountCode;
       return {ok: true, json: async () => ({clientSecret: 'mock'})};
     }},
     experiments: {exposedExperiments: () => ({})}, theme: {T: {ink: '#000'}},
@@ -77,10 +87,11 @@ async function fixture({offerEmail, amount = 33} = {}) {
       for (const child of node.props?.children || []) walk(child);
     };
     walk(tree);
+    for (const effect of effects.splice(0)) effect();
     return tree;
   }
   render();
-  const close = effects[0]();
+  const close = () => { for (const slot of slots) slot?.cleanup?.(); };
   async function runTimer(delay) {
     const hit = [...timers].find(([,r]) => r.ms === delay);
     assert.ok(hit, 'timer ' + delay);
@@ -100,31 +111,50 @@ assert.match(JSON.stringify(qa.render()), /Loading express options/);
 await qa.release();
 assert.equal(qa.counts.elements, 1);
 qa.handlers().ready({availablePaymentMethods: {amazonPay: true}});
-for (let i = 0; i < 17; i++) await qa.runTimer(125);
+for (let i = 0; i < 48; i++) await qa.runTimer(60);
 assert.equal(qa.counts.settled, 0);
-assert.equal(qa.counts.elements, 1);
-await qa.runTimer(125);
-assert.equal(qa.counts.elements, 2);
-assert.equal(qa.counts.api, 1, 'the retry reuses the same Stripe session');
+assert.equal(qa.counts.elements, 1, 'do not recreate a slow Stripe frame');
+assert.equal(qa.counts.api, 1);
 qa.height(56);
-qa.handlers().ready({availablePaymentMethods: {amazonPay: true}});
+await qa.runTimer(60);
 assert.equal(qa.counts.settled, 1);
 assert.doesNotMatch(JSON.stringify(qa.render()), /Loading express options/);
 await qa.handlers().confirm({expressPaymentType:'amazon_pay'});
 assert.equal(qa.counts.confirm, 1);
 qa.close();
-assert.equal(qa.counts.destroyed, 2);
+assert.equal(qa.counts.destroyed, 1);
 
 const delayed = await fixture();
 await delayed.release();
-delayed.handlers().ready({availablePaymentMethods: {amazonPay: true}});
-for (let i = 0; i < 12; i++) await delayed.runTimer(125);
+delayed.handlers().ready({availablePaymentMethods: {}});
 delayed.height(56);
-await delayed.runTimer(125);
-assert.equal(delayed.counts.elements, 1, 'a slow valid frame was not destroyed early');
+delayed.handlers().availablepaymentmethodschange({paymentMethods:{amazonPay:{available:true}}});
+await pump();
+assert.equal(delayed.counts.elements, 1, 'late wallet eligibility uses the original frame');
 assert.equal(delayed.counts.settled, 1);
 assert.match(JSON.stringify(delayed.render()), /"data-checkout-state":"ready"/);
 delayed.close();
+
+const pricing = await fixture({preparing: true});
+assert.equal(pricing.counts.api, 0, 'no wallet session using a provisional total');
+assert.match(JSON.stringify(pricing.render()), /Loading express options/);
+Object.assign(pricing.props, {preparing:false, amount:28.8, discountCode:'JINGLE15'});
+pricing.render();
+assert.equal(pricing.counts.api, 1);
+assert.equal(pricing.counts.lastAmount, 28.8);
+assert.equal(pricing.counts.lastCode, 'JINGLE15');
+await pricing.release();
+pricing.height(48);
+pricing.handlers().ready({availablePaymentMethods:{googlePay:true}});
+await pump();
+assert.match(JSON.stringify(pricing.render()), /"data-checkout-state":"ready"/);
+const oldPrice = pricing.handlers();
+Object.assign(pricing.props, {amount:33, discountCode:''});
+assert.match(JSON.stringify(pricing.render()), /"data-checkout-state":"loading"/, 'do not expose old-price wallet during transition');
+await oldPrice.confirm({paymentFailed() {}});
+assert.equal(pricing.counts.confirm, 0, 'old-price wallet cannot confirm');
+assert.equal(pricing.counts.api, 2, 'new total gets a newly verified session');
+pricing.close();
 
 const recover = await fixture();
 await recover.fail();
@@ -135,7 +165,7 @@ old.loaderror();
 assert.equal(recover.counts.elements, 2);
 await old.confirm({paymentFailed() {}});
 assert.equal(recover.counts.confirm, 0, 'an old iframe cannot confirm');
-await recover.runTimer(5500);
+await recover.runTimer(12500);
 assert.equal(recover.counts.settled, 1, 'the no-ready retry terminates');
 assert.equal(recover.counts.api, 1);
 assert.equal(recover.render().props.children[0].props['aria-hidden'], true);
@@ -144,6 +174,7 @@ recover.close();
 const ineligible = await fixture();
 await ineligible.release();
 ineligible.handlers().ready({availablePaymentMethods: {}});
+await ineligible.runTimer(750);
 assert.equal(ineligible.counts.elements, 1);
 assert.equal(ineligible.counts.settled, 1);
 assert.equal(ineligible.render().props.children[0].props['aria-hidden'], true);
@@ -181,13 +212,19 @@ const tags = [];
 const window = {};
 let next = 0; const timers = new Map();
 const loader = new vm.SourceTextModule(source, {context: vm.createContext({
-  window, document: {head: {appendChild: s => tags.push(s)}, createElement: () => ({remove() {this.removed = true;}})},
+  window, document: {head: {appendChild: s => tags.push(s)},
+    querySelector: selector => tags.find(tag => tag.rel === 'preconnect' && selector.includes(tag.href)),
+    createElement: () => ({remove() {this.removed = true;}})},
   setTimeout: (fn, ms) => { assert.equal(ms, 5000); timers.set(++next, fn); return next; },
   clearTimeout: id => timers.delete(id),
 })});
 await loader.link(() => {});
 await loader.evaluate();
-const {loadStripe} = loader.namespace;
+const {loadStripe, preconnectStripe} = loader.namespace;
+preconnectStripe();
+preconnectStripe();
+assert.deepEqual(tags.map(tag => tag.href), ['https://js.stripe.com', 'https://b.stripecdn.com']);
+tags.length = 0;
 const first = loadStripe();
 assert.equal(loadStripe(), first, 'cart and checkout share a pending script');
 tags[0].onload(); // Event fired but Stripe never appeared, e.g. a partial load.
@@ -201,3 +238,30 @@ assert.equal(await second, window.Stripe);
 assert.equal(await loadStripe(), window.Stripe);
 assert.equal(tags.length, 2);
 console.log('PASS upfront wallet, delayed mount, retry, stale-element guard, and first-order wallet email/amount with card fallback guidance.');
+
+const discountSource = fs.readFileSync('lib/automaticCheckoutDiscount.js', 'utf8');
+let now = 100, requests = 0, failDiscount = false;
+const discountFixture = new vm.SourceTextModule(discountSource, {context:vm.createContext({
+  Date:{now: () => now}, AbortController, setTimeout, clearTimeout,
+  fetch: async (url, options) => {
+    requests++;
+    assert.equal(url, '/api/validate-discount');
+    assert.deepEqual(JSON.parse(options.body), {code: 'JINGLE15'});
+    if (failDiscount) throw new Error('offline');
+    return {ok:true, json: async () => ({valid:true, code:'JINGLE15', type:'percent', value:15})};
+  },
+})});
+await discountFixture.link(() => {});
+await discountFixture.evaluate();
+const warm = discountFixture.namespace.automaticCheckoutDiscount;
+const cartWarm = warm();
+assert.equal(warm(), cartWarm, 'opening the cart and checkout share one automatic-code request');
+assert.equal((await cartWarm).value, 15);
+assert.equal(requests, 1);
+now += 16000;
+failDiscount = true;
+assert.equal((await warm()).error, true);
+failDiscount = false;
+assert.equal((await warm()).valid, true, 'a failed warmup does not poison checkout');
+assert.equal(requests, 3);
+console.log('PASS automatic-code warmup deduplicates, expires, and recovers without creating a payment session.');

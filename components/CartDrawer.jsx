@@ -4,7 +4,9 @@ import { T, S } from '../lib/theme';
 import ProductVisual from './ProductVisual';
 import PopularBadge from './PopularBadge';
 import { trackCart } from '../lib/cartTracking';
-import { loadStripe } from '../lib/stripeJs';
+import { loadStripe, preconnectStripe } from '../lib/stripeJs';
+import { automaticCheckoutDiscount } from '../lib/automaticCheckoutDiscount';
+import { discountableCents } from '../lib/bodySprayPolicy';
 import TopBanner from './TopBanner';
 import { shippingFor } from '../lib/shipping';
 import { useVariant, exposeExperiment } from '../lib/experiments';
@@ -38,12 +40,17 @@ export default function CartDrawer({
   // Warm the shared Stripe script once the buyer opens a nonempty cart.
   // No payment session is created until they actually reach checkout.
   const warmStripe = open && cart.length > 0;
+  const warmCoupon = warmStripe && !appliedDiscount && discountableCents(cart) > 0;
   React.useEffect(() => {
     if (warmStripe && process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY &&
         process.env.NEXT_PUBLIC_STRIPE_EXPRESS_EARLY_ENABLED !== 'false') {
+      preconnectStripe();
       loadStripe().catch(() => {});
     }
   }, [warmStripe]);
+  React.useEffect(() => {
+    if (warmCoupon && process.env.NEXT_PUBLIC_STRIPE_CHECKOUT_ENABLED === 'true') automaticCheckoutDiscount();
+  }, [warmCoupon]);
 
   // Cart drop-off report (lib/cartFunnel.js): opening the cart, and closing
   // it again without heading to checkout — with what they were looking at

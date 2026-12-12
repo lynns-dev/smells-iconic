@@ -1,3 +1,4 @@
+import { AUTOMATIC_CHECKOUT_CODE } from '../lib/automaticCheckoutDiscount';
 import { isRecoveryCode } from '../lib/checkoutRecoveryCode';
 import OnePageCheckout from '../components/OnePageCheckout';
 import { isPuertoRicoAddress, puertoRicoShippingAddressError } from '../lib/puertoRicoShipping';
@@ -420,7 +421,7 @@ export default function CheckoutPage() {
     setPromoChecked(false);
     const finish = () => { if (active) setPromoChecked(true); };
     const timer = setTimeout(() => { controller.abort(); finish(); }, 1800);
-    applyDiscount('JINGLE15', { automatic: true, signal: controller.signal })
+    applyDiscount(AUTOMATIC_CHECKOUT_CODE, { automatic: true, signal: controller.signal })
       .finally(() => { clearTimeout(timer); finish(); });
     return () => { active = false; clearTimeout(timer); controller.abort(); };
   }, [promoEligible, applyDiscount]);
@@ -976,7 +977,7 @@ export default function CheckoutPage() {
             <button type="button" onClick={() => setSkipMistOffer(true)} style={{ marginLeft: 8 }}>Pay regular price instead</button>
           </p> : <ExpressStripeCheckout amount={grandTotal} items={pricedCart} discountCode={appliedDiscount?.code || ''}
             firstOrderMistEmail={confirmedMist ? emailForMist : undefined}
-            freeShipping={shippingCost === 0} disabled={submitting || promoPending || skipAutomaticCoupon} onBusy={setSubmitting} onSettled={walletBoot.settle}
+            freeShipping={shippingCost === 0} preparing={promoPending || skipAutomaticCoupon} disabled={submitting} onBusy={setSubmitting} onSettled={walletBoot.settle}
             getContext={() => ({ eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId(), visitorId: getVisitorId() })} />}
           {!singlePage && <p aria-live="polite" style={{ color: T.soft, fontSize: 13, fontWeight: 600, margin: '0 0 12px' }}>
             {step === 1 ? 'Step 1 of 2 · Delivery' : 'Step 2 of 2 · Payment'}

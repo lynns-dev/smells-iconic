@@ -78,10 +78,11 @@ async function fixture(saved = null, singlePage = false, scenario = {}) {
     attribution: {getStoredAttribution: () => ({})},
     fbPixel: {generateEventId: () => 'test-event', fbTrack: () => {}, refreshPixelIdentity: () => {}},
     funnelTracking: {firstTimeToday: () => false, cartSignature: () => 'mock'},
-    firstOrderMist: {ADDON_ID:'daddy-is-a-state-of-mind',ADDON_PRICE:14,checkoutEmail: e => e,hasMistOffer: () => Boolean(scenario.daddy)},
+    firstOrderMist: {ADDON_ID:'daddy-is-a-state-of-mind',ADDON_PRICE:14,MIST_TEST_ON:Boolean(scenario.daddy),checkoutEmail: e => e,hasMistOffer: () => Boolean(scenario.daddy)},
     experiments: {exposedExperiments: () => ({})},
     bodySprayPolicy: {couponSavingsCents: () => 0,discountableCents: () => 0},
     checkoutRecoveryCode: {isRecoveryCode: () => false},
+    automaticCheckoutDiscount: {AUTOMATIC_CHECKOUT_CODE: 'JINGLE15'},
     identity: {rememberIdentity: () => {}, getIdentity: () => ({})},
     session: {getVisitorId: () => 'test-visitor', getSessionId: () => 'test-session'},
     consent: {SMS_CONSENT_TEXT: ''},
@@ -138,7 +139,7 @@ async function fixture(saved = null, singlePage = false, scenario = {}) {
   }
   async function runAutoDiscount() {
     render();
-    const effect = effects.find(callback => String(callback).includes("applyDiscount('JINGLE15'"));
+    const effect = effects.find(callback => String(callback).includes("applyDiscount(AUTOMATIC_CHECKOUT_CODE"));
     assert.ok(effect, 'the checkout schedules the automatic coupon effect');
     effect();
     await Promise.resolve();
@@ -202,12 +203,12 @@ assert.equal(onePage.button('Continue to payment'), undefined);
 console.log('PASS two-step delivery validation, upfront express, unchanged price/coupon, step navigation, guarded payment, separate billing, and Puerto Rico resume.');
 
 const jingle = await fixture(null, false, {fresh:true});
-assert.equal(jingle.wallet().props.disabled, true, 'an unresolved discount prevents an express overcharge');
+assert.equal(jingle.wallet().props.preparing, true, 'wait for the coupon before mounting any wallet');
 await jingle.runAutoDiscount();
 assert.deepEqual(jingle.discountCalls,[{code:'JINGLE15',automatic:true}]);
 assert.equal(jingle.wallet().props.amount, 28.8);
 assert.equal(jingle.wallet().props.discountCode, 'JINGLE15');
-assert.equal(jingle.wallet().props.disabled, false);
+assert.equal(jingle.wallet().props.preparing, false);
 jingle.email().props.onChange({target: {value: sampleEmail}});
 jingle.address('ship').props.onChange(fakeShipping);
 await jingle.form('Contact and delivery').props.onSubmit(jingle.event());
@@ -233,5 +234,5 @@ const inactive = await fixture(null, false, {fresh:true,invalid:true});
 await inactive.runAutoDiscount();
 assert.equal(inactive.wallet().props.discountCode, '');
 assert.equal(inactive.wallet().props.amount,33);
-assert.equal(inactive.wallet().props.disabled,false,'an inactive code does not block payment');
+assert.equal(inactive.wallet().props.preparing,false,'an inactive code does not block payment');
 console.log('Automatic checkout discount, preserved alternatives, and inactive code passed.');

@@ -6,29 +6,33 @@ import { paymentFetch } from '../lib/paymentFetch';
 import { T } from '../lib/theme';
 import { canConfirmWalletShipping, firstOrderStripeTotalMatches } from '../lib/stripeExpressCheckout';
 
-export default function ExpressStripeCheckout({ amount, items, discountCode, freeShipping, firstOrderMistEmail, getContext, disabled, onBusy, onAvailable, onSettled }) {
-  const [available, setAvailable] = React.useState(false);
-  const [loading, setLoading] = React.useState(false);
-  const [startup, setStartup] = React.useState('pending');
+export default function ExpressStripeCheckout({ amount, items, discountCode, freeShipping, firstOrderMistEmail, getContext, disabled, preparing = false, onBusy, onAvailable, onSettled }) {
+  const [display, setDisplay] = React.useState(null);
   const [error, setError] = React.useState('');
   const mount = React.useRef(null);
   const latest = React.useRef(null);
   const key = JSON.stringify([amount, items.map(i => [i.id, i.quantity, i.price]), discountCode, freeShipping, firstOrderMistEmail]);
-  latest.current = { key, amount, items, discountCode, freeShipping, firstOrderMistEmail, getContext, disabled, onBusy, onAvailable, onSettled };
+  const runKey = (preparing ? 'preparing:' : 'priced:') + key;
+  const enabled = Boolean(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY && process.env.NEXT_PUBLIC_STRIPE_EXPRESS_EARLY_ENABLED !== 'false' &&
+    items.length && Number.isFinite(amount) && amount > 0);
+  const startup = !enabled ? 'unavailable' : display?.runKey === runKey ? display.startup : 'loading';
+  const available = startup === 'ready';
+  const loading = startup === 'loading';
+  latest.current = { runKey, amount, items, discountCode, freeShipping, firstOrderMistEmail, getContext, disabled, onBusy, onAvailable, onSettled };
 
   React.useEffect(() => {
     const pk = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
     const order = latest.current;
-    setAvailable(false);
     setError('');
     order.onAvailable?.(false);
-    if (!pk || process.env.NEXT_PUBLIC_STRIPE_EXPRESS_EARLY_ENABLED === 'false' ||
-        !order.items.length || !Number.isFinite(order.amount) || order.amount <= 0) {
-      setLoading(false);
-      setStartup('unavailable');
+    if (!enabled) {
+      setDisplay({ runKey, startup: 'unavailable' });
       order.onSettled?.();
       return;
     }
+    setDisplay({ runKey, startup: 'loading' });
+    // Do not start a Stripe session that the automatic coupon would obsolete.
+    if (preparing) return;
 
     const controller = new AbortController();
     let closed = false;
@@ -36,15 +40,14 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
     let finished = false;
     let express;
     let measureTimer;
-    let mountTimer;
-    const current = () => !closed && latest.current.key === key;
+    let eligibilityTimer;
+    const current = () => !closed && latest.current.runKey === runKey;
     const active = () => current() && !finished;
-    setLoading(true);
-    setStartup('loading');
 
     const clearMountTimers = () => {
       clearTimeout(measureTimer);
-      clearTimeout(mountTimer);
+      clearTimeout(eligibilityTimer);
+      eligibilityTimer = undefined;
     };
     const dispose = () => {
       const old = express;
@@ -60,9 +63,8 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
         controller.abort();
         dispose();
       }
-      setAvailable(shown);
-      setLoading(false);
-      setStartup(shown ? 'ready' : reason);
+      setDisplay({ runKey, startup: shown ? 'ready' : reason });
+      if (shown) window.performance?.mark?.('si-express-wallets-visible');
       latest.current.onAvailable?.(shown);
       latest.current.onSettled?.();
     };
@@ -81,36 +83,44 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
         if (retried) { settled(false, reason); return; }
         try { mountWallet(sdk, actionsReady, true); } catch { settled(false); }
       };
-      element.on('ready', event => {
-        if (!thisMount()) return;
-        if (!Object.values(event.availablePaymentMethods || {}).some(value => value === true)) {
-          settled(false, 'not-eligible');
-          return;
-        }
-        // Stripe can announce eligibility before its mobile/async iframe
-        // has expanded. Let it paint in a visible, in-flow host and wait
-        // for the actual row instead of rejecting an initial 0-height frame.
-        clearTimeout(mountTimer);
-        const checkRow = (remaining = 18) => {
-          if (!thisMount() || confirming) return;
+      let findingPaint = false;
+      const showWhenPainted = () => {
+        if (!thisMount() || findingPaint) return;
+        findingPaint = true;
+        clearMountTimers();
+        const checkRow = () => {
+          if (!thisMount()) return;
           const frames = [...(mount.current?.querySelectorAll('iframe') || [])];
           const expressFrame = frames.find(frame => frame.title === 'Secure express checkout frame');
           const candidates = expressFrame ? [expressFrame] : frames;
           if (candidates.some(frame => frame.getBoundingClientRect().height >= 24)) {
             actionsReady.then(loaded => {
               if (thisMount() && loaded.type === 'success') settled(true);
-            }).catch(() => settled(false, 'sdk-error'));
+            }).catch(() => { if (thisMount()) settled(false, 'sdk-error'); });
             return;
           }
-          if (!remaining) { recover('invisible-frame'); return; }
-          clearTimeout(measureTimer);
-          measureTimer = setTimeout(() => checkRow(remaining - 1), 125);
+          // A slow iframe isn't a failed iframe. Keep it mounted rather than
+          // starting it over as the payment providers start drawing buttons.
+          measureTimer = setTimeout(checkRow, 60);
         };
         checkRow();
+      };
+      element.on('ready', event => {
+        if (!thisMount()) return;
+        if (Object.values(event.availablePaymentMethods || {}).some(value => value === true)) {
+          showWhenPainted();
+        } else if (!findingPaint && !eligibilityTimer) {
+          eligibilityTimer = setTimeout(() => {
+            if (thisMount()) settled(false, 'not-eligible');
+          }, 750);
+        }
+      });
+      element.on('availablepaymentmethodschange', event => {
+        if (thisMount() && Object.values(event.paymentMethods || {}).some(method => method?.available === true)) showWhenPainted();
       });
       element.on('loaderror', () => recover('frame-error'));
       element.on('confirm', async event => {
-        if (!current() || express !== element || confirming || latest.current.disabled) {
+        if (!current() || express !== element || confirming || latest.current.disabled || preparing) {
           event.paymentFailed?.({ reason: 'fail' });
           return;
         }
@@ -150,7 +160,6 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
           if (!closed) latest.current.onBusy?.(false);
         }
       });
-      mountTimer = setTimeout(() => recover('frame-timeout'), 5500);
       element.mount(mount.current);
     }
 
@@ -200,7 +209,7 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
       dispose();
       if (confirming) order.onBusy?.(false);
     };
-  }, [key]);
+  }, [runKey, enabled, preparing]);
 
   // Keep the wallet host measurable while Stripe decides which buttons fit.
   // A short loading label leaves regular checkout usable without a refresh.
@@ -208,9 +217,9 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
     style={available || loading ? { marginBottom: 20 } : { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, pointerEvents: 'none' }}>
     <p style={{ fontSize: 12, color: T.soft, textAlign: 'center', margin: '0 0 10px' }}>Express checkout</p>
     <div style={{ position: 'relative', minHeight: 48 }}>
+      <div ref={mount} aria-hidden={!available} inert={!available ? '' : undefined} style={{ position: 'relative', minHeight: 48 }} />
       {loading && <p role="status" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', margin: 0,
-        pointerEvents: 'none', fontSize: 12, color: T.soft }}>Loading express options…</p>}
-      <div ref={mount} aria-hidden={!available && !loading} style={{ position: 'relative', minHeight: 48 }} />
+        background: '#fff', borderRadius: 5, fontSize: 12, color: T.soft }}>Loading express options…</p>}
     </div>
     {error && <p role="alert" style={{ margin: '8px 0', color: '#a13d2b' }}>{error}</p>}
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 14, color: T.soft, fontSize: 12 }}>

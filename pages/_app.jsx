@@ -183,7 +183,11 @@ export default function App({ Component, pageProps }) {
       <Head>
         <title key="title">Smells Iconic — Smell like the main character</title>
         {router.pathname === '/checkout' && process.env.NEXT_PUBLIC_STRIPE_CHECKOUT_ENABLED === 'true' && process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY && (
-          <link rel="preload" as="script" href="https://js.stripe.com/endive/stripe.js" />
+          <>
+            <link rel="preconnect" href="https://js.stripe.com" crossOrigin="anonymous" />
+            <link rel="preconnect" href="https://b.stripecdn.com" crossOrigin="anonymous" />
+            <link rel="preload" as="script" href="https://js.stripe.com/endive/stripe.js" />
+          </>
         )}
       </Head>
       <Tracking />
