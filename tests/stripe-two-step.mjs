@@ -23,6 +23,7 @@ async function fixture(saved = null, singlePage = false, scenario = {}) {
   const tracked = [];
   const discountCalls = [];
   const effects = [];
+  let releaseManualDiscount;
   const React = {
     Fragment: Symbol('Fragment'),
     createElement: (type, props, ...children) => ({type, props: {...props, children}}),
@@ -55,10 +56,11 @@ async function fixture(saved = null, singlePage = false, scenario = {}) {
   }
   cart.applyDiscount = async (code, options) => {
     discountCalls.push({code, automatic:options?.automatic === true});
+    if (scenario.delayedManual && !options?.automatic) await new Promise(resolve => { releaseManualDiscount = resolve; });
     if (!scenario.invalid && !options?.signal?.aborted) {
       cart.appliedDiscount = {code, automatic:options?.automatic === true};
-      cart.discountedTotal = 23.8;
-      cart.codeDiscountAmount = 4.2;
+      cart.discountedTotal = code === 'SAVE20' ? 22.4 : 23.8;
+      cart.codeDiscountAmount = code === 'SAVE20' ? 5.6 : 4.2;
     }
     return {valid:!scenario.invalid, code};
   };
@@ -130,6 +132,8 @@ async function fixture(saved = null, singlePage = false, scenario = {}) {
   const form = name => visible(n => n.type === 'form' && n.props['aria-label'] === name);
   const wallet = () => visible(n => n.type === 'ExpressStripeCheckout');
   const fields = () => visible(n => n.type === 'DeferredStripePayment');
+  const nearPayDiscount = () => visible(n => n.type === 'CheckoutDiscount');
+  const summary = () => visible(n => n.type === 'OnePageCheckout').props.summary.props;
   const address = prefix => visible(n => n.type === 'AddressFields' && n.props.idPrefix === prefix);
   const email = () => visible(n => n.type === 'input' && n.props.type === 'email');
   function ready() {
@@ -145,7 +149,7 @@ async function fixture(saved = null, singlePage = false, scenario = {}) {
     await Promise.resolve();
     await Promise.resolve();
   }
-  return {render, runAutoDiscount, discountCalls, wallet, fields, address, email, form, button, event, ready, visible, tracked, submits: () => submits};
+  return {render, runAutoDiscount, discountCalls, wallet, fields, nearPayDiscount, summary, releaseManual: () => releaseManualDiscount(), address, email, form, button, event, ready, visible, tracked, submits: () => submits};
 }
 const qa = await fixture();
 assert.equal(qa.wallet().props.amount, 28.8);
@@ -153,6 +157,7 @@ assert.equal(qa.wallet().props.discountCode, 'JINGLE15');
 assert.equal(qa.wallet().props.freeShipping, false);
 const firstWalletSettle = qa.wallet().props.onSettled;
 assert.ok(qa.button('Continue to payment'));
+assert.equal(qa.nearPayDiscount(), undefined, 'the second field is only on the payment step');
 assert.equal(qa.fields(), undefined, 'manual payment fields do not appear on delivery');
 const preloadedPayment = JSON.stringify(qa.render(), (key, value) => key === 'current' ? undefined : value);
 assert.match(preloadedPayment, /DeferredStripePayment/, 'the Stripe payment host starts before delivery without showing its fields');
@@ -200,6 +205,35 @@ assert.ok(invalidResume.form('Contact and delivery'), 'stale invalid address rel
 const onePage = await fixture(null, true);
 assert.ok(onePage.address('ship') && onePage.wallet() && onePage.fields(), 'single-page fallback still works');
 assert.equal(onePage.button('Continue to payment'), undefined);
+assert.equal(onePage.nearPayDiscount(), undefined, 'single-page layout keeps one entry point');
+
+const codeTest = await fixture({step: 2, email: sampleEmail, shipping: fakeShipping}, false, {delayedManual:true});
+codeTest.ready();
+assert.ok(codeTest.nearPayDiscount(), 'payment step adds a code field');
+const paymentMarkup = JSON.stringify(codeTest.form('Payment details'), (key,val)=>key === 'current' ? undefined : val);
+assert.ok(paymentMarkup.indexOf('CheckoutDiscount') < paymentMarkup.indexOf('Pay now'), 'discount is above Pay now');
+assert.equal(codeTest.summary().appliedDiscount.code, 'JINGLE15');
+assert.equal(codeTest.nearPayDiscount().props.appliedDiscount.code, 'JINGLE15');
+codeTest.nearPayDiscount().props.setDiscountCode('SAVE20');
+assert.equal(codeTest.summary().discountCode, 'SAVE20', 'both inputs mirror the same draft');
+const applyPromise = codeTest.nearPayDiscount().props.handleApplyDiscount();
+assert.equal(codeTest.nearPayDiscount().props.checkingDiscount, true);
+assert.equal(codeTest.summary().checkingDiscount, true);
+assert.equal(codeTest.button('Pay now').props.disabled, true, 'do not charge the old price while validating');
+assert.equal(codeTest.wallet().props.disabled, true, 'a wallet cannot confirm the old price either');
+await codeTest.form('Payment details').props.onSubmit(codeTest.event());
+assert.equal(codeTest.submits(), 0);
+await codeTest.summary().handleApplyDiscount('OTHER20');
+assert.equal(codeTest.discountCalls.length, 1, 'both controls share a single in-flight validation');
+codeTest.releaseManual();
+await applyPromise;
+assert.equal(codeTest.nearPayDiscount().props.checkingDiscount, false);
+assert.equal(codeTest.summary().appliedDiscount.code, 'SAVE20');
+assert.equal(codeTest.nearPayDiscount().props.appliedDiscount.code, 'SAVE20');
+assert.equal(codeTest.summary().grandTotal, 27.4, 'one 20% discount plus $5 standard shipping');
+assert.equal(codeTest.fields().props.getPayload().amount, 27.4);
+assert.equal(codeTest.wallet().props.amount, 27.4);
+assert.equal(codeTest.submits(), 0, 'applying a code never submits payment');
 console.log('PASS two-step delivery validation, upfront express, unchanged price/coupon, step navigation, guarded payment, separate billing, and Puerto Rico resume.');
 
 const jingle = await fixture(null, false, {fresh:true});
