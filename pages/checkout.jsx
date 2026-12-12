@@ -946,12 +946,13 @@ export default function CheckoutPage() {
       <section style={paymentVisibility} aria-hidden={!showPayment} inert={showPayment ? undefined : ''} aria-labelledby="checkout-payment">
         <h2 id="checkout-payment" style={stepTitle} ref={singlePage || step !== 2 ? undefined : stripeStepHeadingRef} tabIndex={singlePage ? undefined : -1}>Payment</h2>
         <p style={{ fontSize: 14, color: T.soft, margin: '5px 0 12px' }}>All transactions are secure and encrypted.</p>
-        {!checkingMist && <DeferredStripePayment walletMounted={walletBoot.mounted}
+        {!checkingMist && (promoPending || skipAutomaticCoupon ? <p role="status">Preparing your order total…</p>
+          : <DeferredStripePayment walletMounted={walletBoot.mounted} startImmediately={showPayment}
           submitRef={stripeSubmitRef} onReady={setStripeReady} onBusy={setSubmitting} disabled={submitting} onError={setError}
           getBillingAddress={() => sameBilling ? shipping : separateBillingReady ? billing : null}
           getPayload={() => ({ amount: grandTotal, items: pricedCart, email, shipping, firstOrderMistEmail: confirmedMist ? emailForMist : undefined,
              discountCode: appliedDiscount?.code || '', freeShipping: shippingCost === 0, shippingProtection: 0,
-            eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />}
+            eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />)}
         <h3 style={oneLabel}>Billing address</h3>
         <label style={{ ...checkboxLabel, marginTop: 0 }}>
           <input type="checkbox" checked={sameBilling} onChange={(e) => setSameBilling(e.target.checked)} />
