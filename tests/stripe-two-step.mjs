@@ -11,6 +11,7 @@ const { code } = babel.transformFileSync('pages/checkout.jsx', {
   babelrc: false, configFile: false,
   presets: [[require.resolve('next/babel'), {'preset-env': {modules: false, targets: {node: 'current'}}, 'preset-react': {runtime: 'classic'}}]],
 });
+const layout = fs.readFileSync('components/OnePageCheckout.jsx', 'utf8');
 const storeConfig = fs.readFileSync('lib/checkoutExperimentConfig.js', 'utf8');
 const puertoRicoCode = fs.readFileSync('lib/puertoRicoShipping.js', 'utf8');
 const fakeShipping = { name: 'Test Buyer', address: '1 Example Way', apt: '', city: 'Los Angeles', state: 'CA', zip: '90012', phone: '' };
@@ -133,6 +134,7 @@ async function fixture(saved = null, singlePage = false, scenario = {}) {
   const wallet = () => visible(n => n.type === 'ExpressStripeCheckout');
   const fields = () => visible(n => n.type === 'DeferredStripePayment');
   const nearPayDiscount = () => visible(n => n.type === 'CheckoutDiscount');
+  const nearPayTotal = () => visible(n => n.props['data-testid'] === 'checkout-pay-total');
   const summary = () => visible(n => n.type === 'OnePageCheckout').props.summary.props;
   const address = prefix => visible(n => n.type === 'AddressFields' && n.props.idPrefix === prefix);
   const email = () => visible(n => n.type === 'input' && n.props.type === 'email');
@@ -149,7 +151,7 @@ async function fixture(saved = null, singlePage = false, scenario = {}) {
     await Promise.resolve();
     await Promise.resolve();
   }
-  return {render, runAutoDiscount, discountCalls, wallet, fields, nearPayDiscount, summary, releaseManual: () => releaseManualDiscount(), address, email, form, button, event, ready, visible, tracked, submits: () => submits};
+  return {render, runAutoDiscount, discountCalls, wallet, fields, nearPayDiscount, nearPayTotal, summary, releaseManual: () => releaseManualDiscount(), address, email, form, button, event, ready, visible, tracked, submits: () => submits};
 }
 const qa = await fixture();
 assert.equal(qa.wallet().props.amount, 28.8);
@@ -159,6 +161,7 @@ const firstWalletSettle = qa.wallet().props.onSettled;
 assert.ok(qa.button('Continue to payment'));
 assert.equal(qa.nearPayDiscount(), undefined, 'the second field is only on the payment step');
 assert.equal(qa.fields(), undefined, 'manual payment fields do not appear on delivery');
+assert.equal(qa.nearPayTotal(), undefined, 'the amount near Pay now is not on delivery');
 const preloadedPayment = JSON.stringify(qa.render(), (key, value) => key === 'current' ? undefined : value);
 assert.match(preloadedPayment, /DeferredStripePayment/, 'the Stripe payment host starts before delivery without showing its fields');
 await qa.form('Contact and delivery').props.onSubmit(qa.event());
@@ -206,12 +209,19 @@ const onePage = await fixture(null, true);
 assert.ok(onePage.address('ship') && onePage.wallet() && onePage.fields(), 'single-page fallback still works');
 assert.equal(onePage.button('Continue to payment'), undefined);
 assert.equal(onePage.nearPayDiscount(), undefined, 'single-page layout keeps one entry point');
+assert.equal(onePage.nearPayTotal(), undefined, 'the one-page variant is unchanged');
+assert.match(layout, /checkout-pay-total\) \{ display: none; \}/);
+assert.match(layout, /@media \(max-width: 760px\) \{[\s\S]*?checkout-pay-total\) \{\s*display: flex/);
 
 const codeTest = await fixture({step: 2, email: sampleEmail, shipping: fakeShipping}, false, {delayedManual:true});
 codeTest.ready();
 assert.ok(codeTest.nearPayDiscount(), 'payment step adds a code field');
 const paymentMarkup = JSON.stringify(codeTest.form('Payment details'), (key,val)=>key === 'current' ? undefined : val);
 assert.ok(paymentMarkup.indexOf('CheckoutDiscount') < paymentMarkup.indexOf('Pay now'), 'discount is above Pay now');
+assert.ok(paymentMarkup.indexOf('CheckoutDiscount') < paymentMarkup.indexOf('checkout-pay-total'));
+assert.ok(paymentMarkup.indexOf('checkout-pay-total') < paymentMarkup.indexOf('Pay now'), 'mobile total is directly above Pay now');
+const getDisplayedTotal = qa => qa.nearPayTotal().props.children[1].props.children.join('');
+assert.equal(getDisplayedTotal(codeTest), '$28.80');
 assert.equal(codeTest.summary().appliedDiscount.code, 'JINGLE15');
 assert.equal(codeTest.nearPayDiscount().props.appliedDiscount.code, 'JINGLE15');
 codeTest.nearPayDiscount().props.setDiscountCode('SAVE20');
@@ -231,6 +241,7 @@ assert.equal(codeTest.nearPayDiscount().props.checkingDiscount, false);
 assert.equal(codeTest.summary().appliedDiscount.code, 'SAVE20');
 assert.equal(codeTest.nearPayDiscount().props.appliedDiscount.code, 'SAVE20');
 assert.equal(codeTest.summary().grandTotal, 27.4, 'one 20% discount plus $5 standard shipping');
+assert.equal(getDisplayedTotal(codeTest), '$27.40', 'mobile total updates with the exact checkout amount');
 assert.equal(codeTest.fields().props.getPayload().amount, 27.4);
 assert.equal(codeTest.wallet().props.amount, 27.4);
 assert.equal(codeTest.submits(), 0, 'applying a code never submits payment');

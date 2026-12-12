@@ -1022,6 +1022,10 @@ export default function CheckoutPage() {
             {!singlePage && canApplyDiscount && <div style={{ marginTop: 24 }}>
               <CheckoutDiscount {...discountProps} />
             </div>}
+            {!singlePage && <div className="checkout-pay-total" data-testid="checkout-pay-total" aria-live="polite" aria-atomic="true">
+              <span>Total</span>
+              <strong>${grandTotal.toFixed(2)}</strong>
+            </div>}
             {payButton}
           </>}
         </form>
