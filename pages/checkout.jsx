@@ -399,6 +399,7 @@ export default function CheckoutPage() {
   const [discountMessage, setDiscountMessage] = React.useState('');
   const [submitting, setSubmitting] = React.useState(false);
   const [stripeReady, setStripeReady] = React.useState(false);
+  const [cardPrimed, setCardPrimed] = React.useState(false);
   const stripeSubmitRef = React.useRef(null);
   const [error, setError] = React.useState('');
   // Validate the existing public code; never set a second promo or remember
@@ -888,7 +889,15 @@ export default function CheckoutPage() {
     const paymentReady = stripeDetailsReady && stripeReady && !checkingMist && !promoPending && !skipAutomaticCoupon && (sameBilling || separateBillingReady);
     const showPayment = singlePage || step === 2;
     const continueStyle = { ...bigButton, height: 54, borderRadius: 6, marginTop: 22 };
-    // Preserve Stripe's original startup and measurable host on either step.
+    // On the two-step flow, let express wallets initialize alone until the
+    // shopper starts delivery or advances. Don't rely on wallet readiness for
+    // the card fallback. Keep the single-page experiment unchanged.
+    const shouldStartCard = singlePage || ((cardPrimed || showPayment) && !promoPending && !skipAutomaticCoupon);
+    const primeCard = () => { if (!singlePage && !cardPrimed) setCardPrimed(true); };
+    const primeFromDeliveryFocus = (event) => {
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName || '')) primeCard();
+    };
+    // Once started, keep the card form mounted on both steps.
     const paymentVisibility = showPayment ? section : {
       position: 'absolute', top: 0, left: 0, right: 0, pointerEvents: 'none', visibility: 'hidden',
     };
@@ -904,7 +913,8 @@ export default function CheckoutPage() {
     const deliveryFields = <>
       <section aria-labelledby="checkout-contact">
         <h1 id="checkout-contact" style={stepTitle} ref={singlePage ? undefined : stripeStepHeadingRef} tabIndex={singlePage ? undefined : -1}>Contact</h1>
-        <input type="email" placeholder="Email" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)}
+        <input type="email" placeholder="Email" aria-label="Email" value={email} onFocus={primeCard}
+          onChange={(e) => { primeCard(); setEmail(e.target.value); }}
           onBlur={handleIdentityBlur} style={{ ...oneInput, marginTop: 12 }} autoComplete="email" required />
         {(requestedMist || skipMistOffer) && (
           <div style={{ fontSize: 13, color: T.soft, marginTop: 8 }} aria-live="polite">
@@ -930,14 +940,14 @@ export default function CheckoutPage() {
           </>
         )}
       </section>
-      <section style={section} aria-labelledby="checkout-delivery">
+      <section style={section} aria-labelledby="checkout-delivery" onFocusCapture={primeFromDeliveryFocus}>
         <h2 id="checkout-delivery" style={stepTitle}>Delivery</h2>
         <label htmlFor="checkout-country" style={{ display: 'block', ...oneLabel }}>Country/Region</label>
         <select id="checkout-country" aria-label="Country/Region" defaultValue="United States" style={{ ...oneInput, marginBottom: 8 }}>
           <option>United States</option>
         </select>
         <div onBlur={handleIdentityBlur}>
-          <AddressFields value={shipping} onChange={setShipping} idPrefix="ship" inputStyle={oneInput} simplified allowPuertoRico />
+          <AddressFields value={shipping} onChange={(next) => { primeCard(); setShipping(next); }} idPrefix="ship" inputStyle={oneInput} simplified allowPuertoRico />
         </div>
         {shippingAddressError && shipping.zip.length >= 5 && shipping.state && <p role="alert">{shippingAddressError}</p>}
       </section>
@@ -946,7 +956,7 @@ export default function CheckoutPage() {
       <section style={paymentVisibility} aria-hidden={!showPayment} inert={showPayment ? undefined : ''} aria-labelledby="checkout-payment">
         <h2 id="checkout-payment" style={stepTitle} ref={singlePage || step !== 2 ? undefined : stripeStepHeadingRef} tabIndex={singlePage ? undefined : -1}>Payment</h2>
         <p style={{ fontSize: 14, color: T.soft, margin: '5px 0 12px' }}>All transactions are secure and encrypted.</p>
-        {!checkingMist && <DeferredStripePayment walletMounted={walletBoot.mounted}
+        {shouldStartCard && !checkingMist && <DeferredStripePayment walletMounted={singlePage ? walletBoot.mounted : undefined}
           submitRef={stripeSubmitRef} onReady={setStripeReady} onBusy={setSubmitting} disabled={submitting} onError={setError}
           getBillingAddress={() => sameBilling ? shipping : separateBillingReady ? billing : null}
           getPayload={() => ({ amount: grandTotal, items: pricedCart, email, shipping, firstOrderMistEmail: confirmedMist ? emailForMist : undefined,
