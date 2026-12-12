@@ -19,7 +19,10 @@ function VisitorContext({city,page,online=true}) {
 export default function LiveShopChatAdmin(){
   const [data,setData]=React.useState(null),[id,setId]=React.useState(''),[draft,setDraft]=React.useState('');
   const [busy,setBusy]=React.useState(false),[error,setError]=React.useState('');
+  const [emailTo,setEmailTo]=React.useState(''),[emailDraft,setEmailDraft]=React.useState('');
+  const [emailFeedback,setEmailFeedback]=React.useState(null);
   const request=React.useRef(0), identity=React.useRef(''), changing=React.useRef(false), messageId=React.useRef(null);
+  const emailId=React.useRef(null);
   const log=React.useRef(null), last=React.useRef(''), otherChecked=React.useRef(0);
   const refresh=React.useCallback(async room=>{
     if(changing.current)return;
@@ -54,6 +57,7 @@ export default function LiveShopChatAdmin(){
     if(changing.current)return;
     identity.current=value;
     setId(value);setDraft('');messageId.current=null;
+    setEmailTo('');setEmailDraft('');setEmailFeedback(null);emailId.current=null;
     setData(current=>current?{...current,selected:null}:null);
   }
   async function mutate(action,extra={}){
@@ -64,10 +68,18 @@ export default function LiveShopChatAdmin(){
       const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,room:id,...extra})});
       const j=await r.json().catch(()=>({}));
       if(!r.ok)throw Error(j.error || 'Couldn’t save that change.');
+      if(action==='email' && !j.accepted)throw Error('No email confirmation. Retry this same draft to avoid sending twice.');
       if(j.selected)setData(current=>({...current,selected:j.selected}));
       if(action==='team'){setDraft('');messageId.current=null;}
+      if(action==='email'){
+        setEmailTo('');setEmailDraft('');emailId.current=null;
+        setEmailFeedback({text:j.warning || `Email queued for ${extra.expectedRecipient}.`});
+      }
       ok=true;
-    }catch(e){setError(e.message);}
+    }catch(e){
+      if(action==='email')setEmailFeedback({failed:true,text:e instanceof TypeError?'Email status couldn’t be confirmed. Retry this same draft to avoid sending twice.':e.message});
+      else setError(e.message);
+    }
     finally{changing.current=false;setBusy(false);if(ok)await refresh(identity.current);}
   }
   function reply(e){
@@ -77,6 +89,14 @@ export default function LiveShopChatAdmin(){
   }
 
   const selected=data?.selected?.id===id ? data.selected : null;
+  function emailReply(e){
+    e.preventDefault();
+    if(busy || !emailDraft.trim() || !emailTo || emailTo!==selected?.emailAddress)return;
+    emailId.current ||= crypto.randomUUID();
+    setEmailFeedback(null);
+    mutate('email',{text:emailDraft,expectedRecipient:emailTo,messageId:emailId.current});
+  }
+  function closeEmail(){setEmailTo('');setEmailDraft('');setEmailFeedback(null);emailId.current=null;}
   const online=data?.visitors?.filter(v=>v.online).length || 0;
   const readyKeys=new Set(data?.visitors?.filter(v=>v.online && v.presence).map(v=>v.presence)||[]);
   const other=(data?.otherOnline||[]).filter(v=>!readyKeys.has(v.key));
@@ -126,6 +146,17 @@ export default function LiveShopChatAdmin(){
               <textarea rows={2} aria-label="Message to shopper" maxLength={700} placeholder="Type a message" value={draft} onChange={e=>{setDraft(e.target.value);messageId.current=null;}} style={{...b,flex:1,minWidth:0,textAlign:'left'}}/>
               <button type="submit" disabled={busy || !data.enabled || !draft.trim()} style={primary}>{selected.mode==='team'?'Send':'Take over & send'}</button>
             </form>
+            {emailFeedback && <p role={emailFeedback.failed?'alert':'status'} style={{color:emailFeedback.failed?'#8a3329':'#645b56',overflowWrap:'anywhere'}}>{emailFeedback.text}</p>}
+            {emailTo ? <form aria-label="Email reply" onSubmit={emailReply} style={{...box,marginTop:10,display:'grid',gap:8}}>
+              <div style={{overflowWrap:'anywhere'}}><strong>To:</strong> {emailTo}</div>
+              <div style={{color:'#645b56',fontSize:11}}>Check this address against the order before sharing private order details. Don’t send payment card details.</div>
+              {emailTo!==selected.emailAddress && <p role="alert">This chat’s email changed or is ambiguous. Close this draft and check the conversation.</p>}
+              <textarea rows={3} aria-label="Email message" maxLength={700} value={emailDraft} onChange={e=>{setEmailDraft(e.target.value);emailId.current=null;setEmailFeedback(null);}} disabled={busy} style={{...b,minWidth:0}}/>
+              <div style={{display:'flex',flexWrap:'wrap',gap:6}}>
+                <button type="submit" disabled={busy || emailTo!==selected.emailAddress || !emailDraft.trim()} style={primary}>Send email</button>
+                <button type="button" disabled={busy} onClick={closeEmail} style={b}>Cancel email</button>
+              </div>
+            </form> : selected.emailAddress && <button type="button" disabled={busy} onClick={()=>{setEmailTo(selected.emailAddress);setEmailFeedback(null);}} style={{...b,marginTop:9}}>Email reply</button>}
           </>}
         </div>
       </div>

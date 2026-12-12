@@ -13,7 +13,7 @@ export function LiveShopChatMessages({messages=[], own}) {
   return <div style={{display:'grid',gap:10}}>
     {messages.map(m=>{
       const mine=m.role===own;
-      const label={assistant:'Shop Bestie',team:'Shop team',visitor:'Shopper',notice:''}[m.role];
+      const label={assistant:'Shop Bestie',team:'Shop team',visitor:'Shopper',email:'Email reply',notice:''}[m.role];
       return <div key={m.id} style={{background:mine?'#f0e9e4':m.role==='notice'?'transparent':'#f7f4f1',padding:m.role==='notice'?'3px 0':'9px 11px',borderRadius:12,marginLeft:mine?'18%':0,marginRight:mine?0:'8%',whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>
         {label && <div style={{fontWeight:700,fontSize:11,marginBottom:4}}>{label}</div>}
         <div style={{fontSize:13,lineHeight:1.42}}>{m.text}</div>

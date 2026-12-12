@@ -2,7 +2,9 @@ import { SESSION_COOKIE, verifySession } from '../../../lib/adminAuth';
 import { cleanText, configured, enable, idPattern, inbox, isEnabled, minimalHeaders, msg, mutate, presenceKey, roomIdPattern, validOrigin } from '../../../lib/liveShopChat';
 import { getLiveVisitors } from './live';
 import { chatPageLabel } from '../../../lib/liveShopChatPage';
+import { chatEmailAddress, sendChatEmail } from '../../../lib/liveShopChatEmail';
 const addPageLabel=room=>room && ({...room,pageLabel:chatPageLabel(room.page)});
+const selectedRoom=room=>room && ({...addPageLabel(room),emailAddress:chatEmailAddress(room.messages)});
 export const config={api:{bodyParser:{sizeLimit:'4kb'}}};
 export default async function handler(req,res) {
   minimalHeaders(res);
@@ -32,11 +34,28 @@ export default async function handler(req,res) {
           }).slice(0,50);
         }catch{presenceUnavailable=true;}
       }
-      return res.json({enabled,...data,visitors:data.visitors.map(addPageLabel),selected:addPageLabel(data.selected),otherOnline,presenceUnavailable});
+      return res.json({enabled,...data,visitors:data.visitors.map(addPageLabel),selected:selectedRoom(data.selected),otherOnline,presenceUnavailable});
     }
-    const {action,room,text,messageId,enabled}=req.body || {};
+    const {action,room,text,messageId,enabled,expectedRecipient}=req.body || {};
     if(action==='set-enabled' && typeof enabled==='boolean'){await enable(enabled);return res.json({enabled});}
-    if(!roomIdPattern.test(room || '') || !['take','team','resume'].includes(action))return res.status(400).end();
+    if(typeof room!=='string' || !roomIdPattern.test(room) || !['take','team','resume','email'].includes(action))return res.status(400).end();
+    if(action==='email'){
+      // The shop team writes this reply; don't strip order/tracking numbers.
+      const message=typeof text==='string'?text.slice(0,700).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').trim():'';
+      if(!message || typeof messageId!=='string' || !idPattern.test(messageId))return res.status(400).json({error:'Enter an email reply.'});
+      const {selected}=await inbox(room,{selectedOnly:true});
+      if(!selected)return res.status(404).json({error:'This conversation has expired.'});
+      const recipient=chatEmailAddress(selected.messages);
+      if(!recipient || recipient!==expectedRecipient)return res.status(409).json({error:'The chat no longer has the same single email address. Refresh the conversation before sending.'});
+      if(selected.messages.some(m=>m.role==='email' && m.id===`email-${messageId}`))return res.json({accepted:true,selected:selectedRoom(selected)});
+      const result=await sendChatEmail({room,messageId,recipient,text:message});
+      if(!result.accepted)return res.status(result.status).json({error:result.error});
+      try{
+        const updated=await mutate(room,{kind:'email',message:msg('email',message,`email-${messageId}`)});
+        if(updated)return res.json({accepted:true,selected:selectedRoom(updated)});
+      }catch{ /* The email was accepted; do not ask the team to send it again. */ }
+      return res.json({accepted:true,warning:'Email accepted, but it couldn’t be saved to this chat. Don’t send it again.'});
+    }
     if(!await isEnabled())return res.status(409).json({error:'Live Chat is turned off.'});
     if(action==='team' && (!cleanText(text) || !idPattern.test(messageId || '')))return res.status(400).json({error:'Enter a message.'});
     const op=action==='team'
@@ -46,6 +65,6 @@ export default async function handler(req,res) {
         : {kind:'resume',resumed:msg('notice','Shop Bestie is back to help with product and shipping questions.')};
     const result=await mutate(room,op);
     if(!result)return res.status(404).json({error:'This conversation has expired.'});
-    return res.json({selected:addPageLabel(result)});
+    return res.json({selected:selectedRoom(result)});
   } catch {return res.status(503).json({error:'Live Chat is temporarily unavailable.'});}
 }
