@@ -68,7 +68,8 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
         elementsOptions: {
           loader: 'never', savedPaymentMethod: { enableSave: 'never' },
           appearance: { theme: 'stripe', variables: {
-            colorPrimary: T.ink, colorText: T.ink, colorBackground: '#fff', colorDanger: '#a13d2b',
+            colorPrimary: T.ink, colorText: '#000', colorTextSecondary: '#000', colorTextPlaceholder: '#000',
+            labelColorText: '#000', colorBackground: '#fff', colorDanger: '#a13d2b',
             fontFamily: 'Arial, sans-serif', fontSizeBase: '15px', borderRadius: '8px', spacingUnit: '4px',
           }, rules: {
             '.Input': { border: '1px solid #b8b8b8', boxShadow: 'none', padding: '13px 12px' },

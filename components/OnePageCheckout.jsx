@@ -30,8 +30,20 @@ export default function OnePageCheckout({ summary, total, children }) {
           </nav>
         </div>
       </main>
+      <style jsx global>{`
+        /* Local to checkout: override older inline muted/accent colors, but
+           leave the white labels on dark Continue/Pay buttons and the
+           provider's branded wallet frames alone. */
+        .one-checkout :where(header, main) :where(h1, h2, h3, h4, p, div, span, label, a, small, strong, em, li, dt, dd, input, select, textarea, button:not([type="submit"])) {
+          color: #000 !important;
+        }
+        .one-checkout :where(input, textarea)::placeholder {
+          color: #000;
+          opacity: 1;
+        }
+      `}</style>
       <style jsx>{`
-        .one-checkout { --checkout-line: #d9d9d9; --checkout-text: #161616; color: var(--checkout-text); background: #fff; font: 15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; min-height: 100vh; }
+        .one-checkout { --checkout-line: #d9d9d9; --checkout-text: #000; color: var(--checkout-text); background: #fff; font: 15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; min-height: 100vh; }
         .one-checkout-header { height: 82px; display: flex; justify-content: space-between; align-items: center; padding: 0 max(24px, calc((100% - 1040px)/2)); border-bottom: 1px solid var(--checkout-line); }
         .one-checkout-header :global(a) { color: inherit; text-decoration: none; }
         .one-checkout-wordmark { font-family: ${T.display}; font-size: 26px; color: ${T.ink}; }
