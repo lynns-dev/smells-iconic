@@ -31,8 +31,12 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
       return;
     }
     setDisplay({ runKey, startup: 'loading' });
-    // Do not start a Stripe session that the automatic coupon would obsolete.
-    if (preparing) return;
+    // Warm the shared SDK while the promo is checked, but never create a
+    // Stripe session until we know the same final price the shopper sees.
+    if (preparing) {
+      loadStripe().catch(() => {}); // initialize retries a failed warmup.
+      return;
+    }
 
     const controller = new AbortController();
     let closed = false;
@@ -41,6 +45,7 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
     let express;
     let measureTimer;
     let eligibilityTimer;
+    let noMethodsSeen = false;
     const current = () => !closed && latest.current.runKey === runKey;
     const active = () => current() && !finished;
 
@@ -68,12 +73,13 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
       latest.current.onAvailable?.(shown);
       latest.current.onSettled?.();
     };
-    const deadline = setTimeout(() => settled(false, 'startup-timeout'), 12500);
+    const deadline = setTimeout(() => settled(false, noMethodsSeen ? 'not-eligible' : 'startup-timeout'), 12500);
 
     function mountWallet(sdk, actionsReady, retried = false) {
       if (!active() || !mount.current) return;
       clearMountTimers();
       dispose();
+      noMethodsSeen = false;
       const element = sdk.createExpressCheckoutElement({ buttonHeight: 48, layout: { maxColumns: 3, maxRows: 2 } });
       express = element;
       const thisMount = () => active() && express === element;
@@ -87,6 +93,7 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
       const showWhenPainted = () => {
         if (!thisMount() || findingPaint) return;
         findingPaint = true;
+        noMethodsSeen = false;
         clearMountTimers();
         const checkRow = () => {
           if (!thisMount()) return;
@@ -110,8 +117,12 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
         if (Object.values(event.availablePaymentMethods || {}).some(value => value === true)) {
           showWhenPainted();
         } else if (!findingPaint && !eligibilityTimer) {
+          noMethodsSeen = true;
+          // Quietly collapse the empty row, but keep the measurable Stripe
+          // frame and listen until the startup deadline. Some methods arrive
+          // in a later eligibility event instead of the initial ready event.
           eligibilityTimer = setTimeout(() => {
-            if (thisMount()) settled(false, 'not-eligible');
+            if (thisMount()) setDisplay({ runKey, startup: 'checking-eligibility' });
           }, 750);
         }
       });
@@ -120,7 +131,7 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
       });
       element.on('loaderror', () => recover('frame-error'));
       element.on('confirm', async event => {
-        if (!current() || express !== element || confirming || latest.current.disabled || preparing) {
+        if (!current() || !finished || express !== element || confirming || latest.current.disabled || preparing) {
           event.paymentFailed?.({ reason: 'fail' });
           return;
         }
@@ -219,7 +230,9 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
     <div style={{ position: 'relative', minHeight: 48 }}>
       <div ref={mount} aria-hidden={!available} inert={!available ? '' : undefined} style={{ position: 'relative', minHeight: 48 }} />
       {loading && <p role="status" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', margin: 0,
-        background: '#fff', borderRadius: 5, fontSize: 12, color: T.soft }}>Loading express options…</p>}
+        background: '#fff', borderRadius: 5, fontSize: 12, padding: '4px 8px', textAlign: 'center', color: T.soft }}>
+        Loading express options… You can continue below to pay by card.
+      </p>}
     </div>
     {error && <p role="alert" style={{ margin: '8px 0', color: '#a13d2b' }}>{error}</p>}
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 14, color: T.soft, fontSize: 12 }}>

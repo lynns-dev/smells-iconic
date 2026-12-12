@@ -12,6 +12,7 @@ async function pump() { for (let i = 0; i < 16; i++) await Promise.resolve(); }
 async function fixture({offerEmail, amount = 33, preparing = false} = {}) {
   let height = 8, frame, timers = new Map(), id = 0, slots = [], effects = [], cursor = 0, handlers, releaseStripe, failStripe, providerAmount = amount;
   const counts = { api: 0, elements: 0, destroyed: 0, settled: 0, script: 0, confirm: 0 };
+  let sharedStripe;
   const React = {
     createElement: (type, props, ...children) => ({type, props: {...props, children}}),
     useState: value => { const i = cursor++; slots[i] ??= value; return [slots[i], v => { slots[i] = v; }]; },
@@ -53,11 +54,13 @@ async function fixture({offerEmail, amount = 33, preparing = false} = {}) {
   const fixtures = {
     react: {default: React},
     stripeJs: {loadStripe: () => {
+      if (sharedStripe) return sharedStripe;
       counts.script++;
-      return new Promise((resolve, reject) => {
+      sharedStripe = new Promise((resolve, reject) => {
         releaseStripe = () => resolve(() => ({initCheckoutElementsSdk: mockSDK}));
-        failStripe = () => reject(new Error('blocked'));
+        failStripe = () => { sharedStripe = undefined; reject(new Error('blocked')); };
       });
+      return sharedStripe;
     }},
     paymentFetch: {paymentFetch: async (_url, options) => {
       counts.api++;
@@ -127,6 +130,11 @@ assert.equal(qa.counts.destroyed, 1);
 const delayed = await fixture();
 await delayed.release();
 delayed.handlers().ready({availablePaymentMethods: {}});
+await delayed.runTimer(750);
+assert.equal(delayed.counts.destroyed, 0, 'initially empty wallet list does not destroy the provider frame');
+assert.equal(delayed.render().props.children[0].props['aria-hidden'], true, 'the unusable row does not obstruct card checkout');
+await delayed.handlers().confirm({paymentFailed() {}});
+assert.equal(delayed.counts.confirm, 0, 'hidden wallet cannot confirm while eligibility is pending');
 delayed.height(56);
 delayed.handlers().availablepaymentmethodschange({paymentMethods:{amazonPay:{available:true}}});
 await pump();
@@ -137,10 +145,12 @@ delayed.close();
 
 const pricing = await fixture({preparing: true});
 assert.equal(pricing.counts.api, 0, 'no wallet session using a provisional total');
+assert.equal(pricing.counts.script, 1, 'SDK loading overlaps promo verification');
 assert.match(JSON.stringify(pricing.render()), /Loading express options/);
 Object.assign(pricing.props, {preparing:false, amount:28.8, discountCode:'JINGLE15'});
 pricing.render();
 assert.equal(pricing.counts.api, 1);
+assert.equal(pricing.counts.script, 1, 'the priced session reuses the warmup');
 assert.equal(pricing.counts.lastAmount, 28.8);
 assert.equal(pricing.counts.lastCode, 'JINGLE15');
 await pricing.release();
@@ -176,6 +186,10 @@ await ineligible.release();
 ineligible.handlers().ready({availablePaymentMethods: {}});
 await ineligible.runTimer(750);
 assert.equal(ineligible.counts.elements, 1);
+assert.equal(ineligible.counts.settled, 0);
+assert.equal(ineligible.render().props.children[0].props['aria-hidden'], true);
+await ineligible.runTimer(12500);
+assert.equal(ineligible.counts.destroyed, 1, 'unsupported browsers release the unused iframe at the deadline');
 assert.equal(ineligible.counts.settled, 1);
 assert.equal(ineligible.render().props.children[0].props['aria-hidden'], true);
 ineligible.close();
@@ -191,6 +205,8 @@ const offer = await fixture({offerEmail:'new@example.test', amount:47});
 await offer.release();
 offer.height(56);
 offer.handlers().ready({availablePaymentMethods:{applePay:true}});
+await pump();
+assert.match(JSON.stringify(offer.render()), /"data-checkout-state":"ready"/);
 let declined = 0;
 const event = email => ({expressPaymentType:'amazon_pay',billingDetails:{email},paymentFailed:()=>declined++});
 await offer.handlers().confirm(event('different@example.test'));
