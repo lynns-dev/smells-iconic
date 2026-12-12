@@ -4,6 +4,7 @@ import { T } from '../lib/theme';
 
 export default function OnePageCheckout({ summary, total, children }) {
   const [open, setOpen] = React.useState(false);
+  const hasOrder = Number.isFinite(total);
   return (
     <div className="one-checkout">
       <header className="one-checkout-header">
@@ -17,11 +18,13 @@ export default function OnePageCheckout({ summary, total, children }) {
         </Link>
       </header>
       <main className="one-checkout-grid">
-        <aside className="one-checkout-summary" aria-label="Order summary">
-          <button type="button" className="one-checkout-summary-toggle" aria-expanded={open} aria-controls="one-checkout-summary-items" onClick={() => setOpen(!open)}>
-            <span>{open ? 'Hide' : 'Show'} order summary <span aria-hidden="true">{open ? '⌃' : '⌄'}</span></span><strong>${total.toFixed(2)}</strong>
-          </button>
-          <div id="one-checkout-summary-items" className={'one-checkout-summary-items' + (open ? ' expanded' : '')}>{summary}</div>
+        <aside className="one-checkout-summary" aria-label="Order summary" aria-busy={!hasOrder}>
+          {hasOrder ? <>
+            <button type="button" className="one-checkout-summary-toggle" aria-expanded={open} aria-controls="one-checkout-summary-items" onClick={() => setOpen(!open)}>
+              <span>{open ? 'Hide' : 'Show'} order summary <span aria-hidden="true">{open ? '⌃' : '⌄'}</span></span><strong>${total.toFixed(2)}</strong>
+            </button>
+            <div id="one-checkout-summary-items" className={'one-checkout-summary-items' + (open ? ' expanded' : '')}>{summary}</div>
+          </> : <div className="one-checkout-summary-loading" aria-hidden="true">Order summary</div>}
         </aside>
         <div className="one-checkout-form">{children}
           <nav aria-label="Store policies" className="one-checkout-policies">
@@ -42,6 +45,7 @@ export default function OnePageCheckout({ summary, total, children }) {
         .one-checkout-summary-items { max-width: 460px; position: sticky; top: 28px; }
         .one-checkout-summary-items > :global(div) { border: 0 !important; background: transparent !important; padding: 0 !important; }
         .one-checkout-summary-toggle { display: none; }
+        .one-checkout-summary-loading { min-height: 48px; box-sizing: border-box; color: #555; font-weight: 600; }
         .one-checkout-policies { display: flex; gap: 12px 18px; flex-wrap: wrap; border-top: 1px solid var(--checkout-line); margin-top: 28px; padding-top: 20px; font-size: 12px; }
         .one-checkout-policies :global(a) { text-decoration: underline; color: inherit; }
         .one-checkout-form :global(.row-2) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
@@ -56,6 +60,7 @@ export default function OnePageCheckout({ summary, total, children }) {
           .one-checkout-summary-toggle { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 15px 16px; min-height: 48px; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
           .one-checkout-summary-items { display: none; position: static; padding: 0 16px 18px; max-width: none; }
           .one-checkout-summary-items.expanded { display: block; }
+          .one-checkout-summary-loading { padding: 15px 16px; }
         }
       `}</style>
     </div>

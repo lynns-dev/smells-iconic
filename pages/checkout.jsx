@@ -874,7 +874,18 @@ export default function CheckoutPage() {
     trackCart('pay_failed', { method: 'PayPal', message });
   };
 
-  if (!hydrated || cart.length === 0) return null;
+  // Give hard navigations a real first paint while the cart loads in the browser.
+  // No speculative prices, controls, or Stripe sessions before hydration.
+  if (!hydrated) {
+    return <OnePageCheckout>
+      <h1 style={stepTitle}>Secure checkout</h1>
+      <p role="status" style={{ color: T.soft, margin: '6px 0 20px' }}>Loading your bag…</p>
+      <div aria-hidden="true">
+        {[0, 1, 2].map(i => <div key={i} style={{ height: 50, borderRadius: 6, background: '#f3f3f3', marginBottom: 8 }} />)}
+      </div>
+    </OnePageCheckout>;
+  }
+  if (cart.length === 0) return null;
 
   const totalsProps = { subtotal, discountTotal, codeDiscountAmount, appliedDiscount, shippingCost, addressEntered, grandTotal };
   const discountProps = { discountCode, setDiscountCode: editDiscountCode, discountMessage, setDiscountMessage, appliedDiscount, clearDiscount, handleApplyDiscount, canApplyDiscount };
@@ -981,6 +992,7 @@ export default function CheckoutPage() {
             getContext={() => ({ eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId(), visitorId: getVisitorId() })} />}
           {!singlePage && <p aria-live="polite" style={{ color: T.soft, fontSize: 13, fontWeight: 600, margin: '0 0 12px' }}>
             {step === 1 ? 'Step 1 of 2 · Delivery' : 'Step 2 of 2 · Payment'}
+            {step === 1 && <span style={{ display: 'block', marginTop: 4, fontWeight: 400 }}>Pay by credit or debit card on the next step.</span>}
           </p>}
           {(singlePage || !showPayment) && deliveryFields}
           {!singlePage && !showPayment && <>

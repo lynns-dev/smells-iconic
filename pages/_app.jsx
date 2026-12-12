@@ -192,7 +192,7 @@ export default function App({ Component, pageProps }) {
       </Head>
       <Tracking />
       <LiveShopChat />
-      <div key={router.asPath} className="page-fade">
+      <div key={router.asPath} className={router.pathname === '/checkout' ? undefined : 'page-fade'}>
         <Component {...pageProps} />
       </div>
       <style jsx global>{`
