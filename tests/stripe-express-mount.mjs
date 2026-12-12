@@ -42,7 +42,9 @@ async function fixture({offerEmail, amount = 33, preparing = false} = {}) {
         counts.confirm++; return {type: 'success', session: {id: 'mock'}};
       },
     }}),
-    createExpressCheckoutElement: () => {
+    createExpressCheckoutElement: options => {
+      assert.equal(options.paymentMethods?.link, 'never', 'hide Link in express checkout');
+      assert.deepEqual(Object.keys(options.paymentMethods), ['link'], 'other wallets retain Stripe defaults');
       counts.elements++;
       handlers = {};
       frame = {getBoundingClientRect: () => ({height})};

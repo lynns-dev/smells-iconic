@@ -80,7 +80,7 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
       clearMountTimers();
       dispose();
       noMethodsSeen = false;
-      const element = sdk.createExpressCheckoutElement({ buttonHeight: 48, layout: { maxColumns: 3, maxRows: 2 } });
+      const element = sdk.createExpressCheckoutElement({ buttonHeight: 48, layout: { maxColumns: 3, maxRows: 2 }, paymentMethods: { link: 'never' } });
       express = element;
       const thisMount = () => active() && express === element;
       const recover = (reason) => {

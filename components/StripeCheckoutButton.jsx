@@ -52,7 +52,7 @@ export default function StripeCheckoutButton({ getPayload, getBillingAddress, di
       if (loaded.type === 'error') throw new Error(loaded.error.message);
       if (run !== version.current) return;
       const payment = sdk.createPaymentElement({ layout: 'tabs', fields: { billingDetails: { name: 'never', address: 'never' } }, wallets: { applePay: 'never', googlePay: 'never', link: 'never' } });
-      const express = sdk.createExpressCheckoutElement({ buttonHeight: 48 });
+      const express = sdk.createExpressCheckoutElement({ buttonHeight: 48, paymentMethods: { link: 'never' } });
       instance = { destroy: () => { payment.destroy(); express.destroy(); } };
       checkout.current = instance;
       const fail = event => { if (run !== version.current) return; stop(); setFailed(true); latest.current.onError?.(event.error?.message || 'Payment fields could not connect. Please retry.'); };
