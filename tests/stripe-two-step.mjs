@@ -43,7 +43,7 @@ async function fixture(saved = null, singlePage = false, scenario = {}) {
     useEffect: (callback) => { effects.push(callback); },
   };
   const cart = { cart: [{id: 'babygirl', quantity: 1, price: 28}], total: 28, discountedTotal: 23.8,
-    codeDiscountAmount: 4.2, appliedDiscount: {code: 'JINGLE15'}, hydrated: true, canApplyDiscount: true };
+    codeDiscountAmount: 4.2, appliedDiscount: {code: 'JINGLE15'}, hydrated: !scenario.loading, canApplyDiscount: true };
   if (scenario.fresh) {
     cart.appliedDiscount = null;
     cart.discountedTotal = 28;
@@ -147,7 +147,14 @@ async function fixture(saved = null, singlePage = false, scenario = {}) {
   }
   return {render, runAutoDiscount, discountCalls, wallet, fields, address, email, form, button, event, ready, visible, tracked, submits: () => submits};
 }
+const shell = await fixture(null, false, {loading:true});
+assert.ok(shell.visible(n => n.type === 'h1' && n.props.children.includes('Secure checkout')));
+assert.ok(shell.visible(n => n.props.role === 'status' && n.props.children.includes('Loading your bag…')));
+assert.equal(shell.wallet(), undefined, 'the loading shell does not start a wallet session');
+assert.equal(shell.fields(), undefined, 'the loading shell does not show a payment form');
+
 const qa = await fixture();
+assert.ok(qa.visible(n => n.type === 'span' && n.props.children.includes('Pay by credit or debit card on the next step.')), 'card availability is explicit before wallets appear');
 assert.equal(qa.wallet().props.amount, 28.8);
 assert.equal(qa.wallet().props.discountCode, 'JINGLE15');
 assert.equal(qa.wallet().props.freeShipping, false);
@@ -167,6 +174,7 @@ qa.address('ship').props.onChange(fakeShipping);
 await qa.form('Contact and delivery').props.onSubmit(qa.event());
 assert.ok(qa.fields(), 'valid delivery enters Stripe payment');
 assert.equal(qa.email(), undefined, 'the delivery form is not visible on payment');
+assert.equal(qa.visible(n => n.type === 'span' && n.props.children.includes('Pay by credit or debit card on the next step.')), undefined, 'the card cue does not repeat on the payment step');
 assert.equal(qa.wallet().props.onSettled, firstWalletSettle, 'wallet startup is not restarted on step change');
 assert.equal(qa.fields().props.getPayload().shipping, fakeShipping);
 assert.equal(qa.fields().props.getPayload().amount, 28.8);
