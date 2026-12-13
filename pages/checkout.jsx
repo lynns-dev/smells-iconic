@@ -959,9 +959,18 @@ export default function CheckoutPage() {
         {shippingAddressError && shipping.zip.length >= 5 && shipping.state && <p role="alert">{shippingAddressError}</p>}
       </section>
     </>;
+    const billingFields = <>
+      <label style={{ ...checkboxLabel, marginTop: 0 }}>
+        <input type="checkbox" checked={sameBilling} onChange={(e) => setSameBilling(e.target.checked)} />
+        Use shipping address as billing address
+      </label>
+      {!sameBilling && <div style={{ marginTop: 12 }}>
+        <AddressFields value={billing} onChange={setBilling} idPrefix="bill" inputStyle={oneInput} simplified allowPuertoRico />
+      </div>}
+    </>;
     const paymentFields = (
       <section style={paymentVisibility} aria-hidden={!showPayment} inert={showPayment ? undefined : ''} aria-labelledby="checkout-payment">
-        <h2 id="checkout-payment" style={stepTitle} ref={singlePage || step !== 2 ? undefined : stripeStepHeadingRef} tabIndex={singlePage ? undefined : -1}>Payment</h2>
+        <h2 id="checkout-payment" style={stepTitle}>Payment</h2>
         <p style={{ fontSize: 14, color: T.soft, margin: '5px 0 12px' }}>All transactions are secure and encrypted.</p>
         {!checkingMist && (promoPending || skipAutomaticCoupon ? <p role="status">Preparing your order total…</p>
           : <DeferredStripePayment walletMounted={walletBoot.mounted} startImmediately={showPayment}
@@ -970,14 +979,10 @@ export default function CheckoutPage() {
           getPayload={() => ({ amount: grandTotal, items: pricedCart, email, shipping, firstOrderMistEmail: confirmedMist ? emailForMist : undefined,
              discountCode: appliedDiscount?.code || '', freeShipping: shippingCost === 0, shippingProtection: 0,
             eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />)}
-        <h3 style={oneLabel}>Billing address</h3>
-        <label style={{ ...checkboxLabel, marginTop: 0 }}>
-          <input type="checkbox" checked={sameBilling} onChange={(e) => setSameBilling(e.target.checked)} />
-          Use shipping address as billing address
-        </label>
-        {showPayment && !sameBilling && <div style={{ marginTop: 12 }}>
-          <AddressFields value={billing} onChange={setBilling} idPrefix="bill" inputStyle={oneInput} simplified allowPuertoRico />
-        </div>}
+        {singlePage && <>
+          <h3 style={oneLabel}>Billing address</h3>
+          {billingFields}
+        </>}
       </section>
     );
     const payButton = <button type="submit" disabled={submitting || !paymentReady}
@@ -1007,15 +1012,22 @@ export default function CheckoutPage() {
           </>}
           {showPayment && !singlePage && <div style={{ background: '#fafafa', border: '1px solid #ddd', borderRadius: 6, padding: '12px 13px', fontSize: 13 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '5px 12px' }}>
-              <strong>Contact & delivery</strong>
+              <h2 ref={stripeStepHeadingRef} tabIndex={-1} style={{ margin: 0, fontSize: 'inherit' }}>Contact & delivery</h2>
               <button type="button" disabled={submitting} onClick={() => goToStep(1)}
                 style={{ border: 0, padding: '4px 0', background: 'transparent', color: T.ink, font: 'inherit', textDecoration: 'underline', cursor: submitting ? 'default' : 'pointer' }}>
                 Back to delivery
               </button>
             </div>
+            {shipping.name?.trim() && <div style={{ overflowWrap: 'anywhere' }}>{shipping.name.trim()}</div>}
             <div style={{ overflowWrap: 'anywhere' }}>{email.trim()}</div>
             <div style={{ overflowWrap: 'anywhere' }}>{[shipping.address, shipping.apt, shipping.city, `${shipping.state} ${shipping.zip}`].filter(Boolean).join(', ')}</div>
           </div>}
+          {showPayment && !singlePage && (
+            <section style={section} aria-labelledby="checkout-billing">
+              <h2 id="checkout-billing" style={{ ...oneLabel, marginTop: 0 }}>Billing address</h2>
+              {billingFields}
+            </section>
+          )}
           {paymentFields}
           {showPayment && <>
             {errorNotice}
