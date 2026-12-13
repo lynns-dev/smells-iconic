@@ -1177,6 +1177,24 @@ function OrdersTab({ refreshKey }) {
       const data = await res.json();
       if (data.order) replace(data.order);
       if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+      if (key === 'trackEmail') {
+        if (!data.order || data.order.trackingNumber !== body.trackingNumber.trim()) {
+          throw new Error('Tracking was not confirmed. No tracking email was sent.');
+        }
+        const sent = await fetch('/api/admin/orders/tracking-email', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orderId: data.order.id, orderDay: storeDayOf(data.order.createdAt), trackingNumber: data.order.trackingNumber }),
+        });
+        const outcome = await sent.json();
+        if (outcome.order) replace(outcome.order);
+        if (!sent.ok) throw new Error(`Tracking saved. ${outcome.error || 'Email could not be confirmed.'}`);
+        setMsg((m) => ({ ...m, [o.id]: { ok: true, text: outcome.alreadySent ? 'Tracking email was already sent.' : 'Tracking saved and email sent.' } }));
+        return;
+      }
+      if (key === 'trackingNotice') {
+        setMsg((m) => ({ ...m, [o.id]: { ok: true, text: data.alreadySent ? 'Tracking email was already sent.' : 'Tracking email sent.' } }));
+        return;
+      }
       setMsg((m) => ({ ...m, [o.id]: { ok: true, text: key === 'refund' ? 'Refunded.' : key === 'track' ? data.order?.processor === 'stripe' ? data.order?.stripeTrackingSync?.status === 'synced' ? 'Tracking saved and synced to Stripe.' : 'Tracking saved. Stripe sync pending; automatic retry is scheduled.' : 'Tracking saved.' : key === 'confirm' ? `Confirmation sent to ${body.to}.` : 'Updated.' } }));
     } catch (err) {
       setMsg((m) => ({ ...m, [o.id]: { ok: false, text: err.message } }));
@@ -1300,6 +1318,9 @@ function OrdersTab({ refreshKey }) {
         const t = tracking[o.id] ?? { carrier: o.carrier || 'USPS', trackingNumber: o.trackingNumber || '', trackingUrl: o.trackingUrl || '' };
         const setT = (k, v) => setTracking((prev) => ({ ...prev, [o.id]: { ...t, [k]: v } }));
         const m = msg[o.id];
+        const trackingDirty = t.trackingNumber.trim() !== (o.trackingNumber || '') || t.carrier !== (o.carrier || 'USPS') || t.trackingUrl.trim() !== (o.trackingUrl || '');
+        const noticeSent = orderEmailLog(o).some((e) => e.type === 'order_shipped' && e.ok && (!e.trackingNumber || e.trackingNumber === t.trackingNumber.trim()));
+        const canEmailTracking = (o.status || 'paid') === 'paid' && !o.refundedAt && !!o.email && /^[a-z0-9][a-z0-9 -]{0,79}$/i.test(t.trackingNumber.trim());
         return (
           <div key={o.id} style={{ borderTop: `1px solid ${T.line}` }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1372,9 +1393,18 @@ function OrdersTab({ refreshKey }) {
                     </select>
                     <input placeholder="Tracking number" value={t.trackingNumber} onChange={(e) => setT('trackingNumber', e.target.value)} style={{ ...field, flex: '1 1 180px' }} />
                     <input placeholder="Tracking link (optional)" value={t.trackingUrl} onChange={(e) => setT('trackingUrl', e.target.value)} style={{ ...field, flex: '1 1 220px' }} />
-                    <button type="button" disabled={Boolean(busy[o.id])} onClick={() => act(o, 'track', '/api/admin/orders/tracking', t)} style={S.btnFill}>
-                      {busy[o.id] === 'track' ? 'Saving…' : o.trackingNumber ? 'Update' : 'Mark shipped'}
+                    {canEmailTracking && !noticeSent && (
+                      <button type="button" disabled={Boolean(busy[o.id])} style={S.btnFill}
+                        onClick={() => trackingDirty
+                          ? act(o, 'trackEmail', '/api/admin/orders/tracking', t)
+                          : act(o, 'trackingNotice', '/api/admin/orders/tracking-email', { orderDay: storeDayOf(o.createdAt), trackingNumber: o.trackingNumber })}>
+                        {['trackEmail', 'trackingNotice'].includes(busy[o.id]) ? 'Sending…' : trackingDirty ? 'Save & email tracking' : 'Send tracking email'}
+                      </button>
+                    )}
+                    <button type="button" disabled={Boolean(busy[o.id])} onClick={() => act(o, 'track', '/api/admin/orders/tracking', t)} style={canEmailTracking && !noticeSent ? S.btnOutline : S.btnFill}>
+                      {busy[o.id] === 'track' ? 'Saving…' : o.trackingNumber ? 'Update tracking' : canEmailTracking ? 'Save without email' : 'Mark shipped'}
                     </button>
+                    {noticeSent && <span style={{ color: T.soft, alignSelf: 'center' }}>Tracking email sent</span>}
                   </div>
                 </div>
 
