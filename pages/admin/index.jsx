@@ -11,6 +11,7 @@ import AdminFonts from '../../components/AdminFonts';
 import AdminNavIcon from '../../components/AdminNavIcon';
 import AbandonedSmsButton from '../../components/AbandonedSmsButton';
 import CartFunnelReport from '../../components/CartFunnelReport';
+import HourlyConversion from '../../components/HourlyConversion';
 import AdminInbox from '../../components/AdminInbox';
 import PathsTree from '../../components/PathsTree';
 
@@ -497,6 +498,8 @@ export default function AdminDashboard() {
           <StatCard label={`Revenue ${rangePhrase(dashRange)}`} value={dashboard ? `$${dashboard.revenue.toFixed(2)}` : '—'} />
           <StatCard label={`Orders ${rangePhrase(dashRange)}`} value={dashboard ? dashboard.orderCount : '—'} />
         </div>
+
+        <HourlyConversion refreshKey={refreshKey} />
 
         {/* LIVE VIEW — Shopify-style unified live module: big visitor count,
             funnel-stage breakdown as one segmented bar, locations,
