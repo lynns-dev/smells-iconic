@@ -16,7 +16,7 @@ const React={
   useRef:initial=>{const i=cursor++;if(!(i in slots))slots[i]={current:initial};return slots[i];},
   useEffect:(f,d)=>{const i=cursor++;const before=slots[i];if(!before || !d || d.some((v,j)=>v!==before.deps[j])) effects.push(()=>{before?.cleanup?.(); slots[i]={deps:d,cleanup:f()};});},
 };
-let queued=new Map(),seq=0,amount=3100,redirect,invalid,holdActions,heldResolve,rendered,holdScript,scriptRelease,requestSignal;
+let queued=new Map(),seq=0,amount=3100,redirect,invalid,holdActions,heldResolve,rendered,holdScript,scriptRelease,requestSignal,paymentHandlers;
 const sdk={
  loadActions:async()=>{if(holdActions) await new Promise(resolve=>{heldResolve=resolve;});return {type:'success',actions:{
    getSession:()=>({currency:'usd',total:{total:{minorUnitsAmount:amount}}}),
@@ -24,7 +24,7 @@ const sdk={
    updateShippingAddress:async a=>{updates.push(['shipping',a]);return{type:'success'};},
    confirm:async a=>{payments.push(a);return invalid?{type:'error',error:{message:'Declined'}}:{type:'success',session:{id:'cs_test_mock'}};},
  }};},
- createPaymentElement:o=>{options.push(o);const handlers={};return{on:(k,f)=>handlers[k]=f,mount:()=>{paymentMounts++;handlers.ready();},destroy:()=>{destroys++;}};},
+ createPaymentElement:o=>{options.push(o);const handlers={};paymentHandlers=handlers;return{on:(k,f)=>handlers[k]=f,mount:()=>{paymentMounts++;handlers.ready();},destroy:()=>{destroys++;}};},
 };
 const context=vm.createContext({process:{env:{NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY:'mock',NEXT_PUBLIC_STRIPE_CHECKOUT_PUBLISHABLE_KEY:'mock'}},window:{location:{assign:v=>{redirect=v;}},matchMedia:()=>({matches:false})},AbortController,setTimeout:(f,ms)=>{queued.set(++seq,{f,ms});return seq;},clearTimeout:n=>queued.delete(n),fetch:async(_url,o)=>{phones.push(JSON.parse(o.body));return{ok:true};},console});
 const mod=new vm.SourceTextModule(code,{context});
@@ -47,6 +47,8 @@ assert.equal(options[0].wallets,undefined,'leave wallet eligibility to Stripe');
 assert.equal(options[0].layout.type,'accordion');
 assert.equal(options[0].layout.visibleAccordionItemsCount,0,'all eligible choices are visible');
 assert.equal(options[0].paymentMethodOrder[0],'card','prioritize card without filtering out wallets');
+assert.equal(options[0].fields.card.billingDetails.name,'always','Stripe collects the name inside the card form');
+assert.equal(options[0].fields.billingDetails.name,'never','do not require a new name field on other methods');
 await props.submitRef.current();assert.equal(payments.length,0);assert.match(error,/complete shipping address/);
 const originalSubmit=props.submitRef.current;
 payload={...payload,email:'test@example.test',shipping:{name:'Test Person',address:'50 Test',city:'San Juan',state:'CA',zip:'00901'}};
@@ -63,6 +65,7 @@ payload={...payload,shipping:{...payload.shipping,phone:''},billing:{name:'Cardh
 invalid=false;await originalSubmit();
 assert.equal(payments[1].shippingAddress.address.postal_code,'00901');
 assert.equal(payments[1].billingAddress.address.postal_code,'12201');
+assert.equal(payments[1].billingAddress.name,undefined,'the cardholder name entered in Stripe must not be overwritten');
 assert.equal(phones[1].phone,'');
 assert.equal(redirect,'/stripe-return?session_id=cs_test_mock');
 payload={...payload,amount:26.80,discountCode:'SAVINGS'};
@@ -105,5 +108,8 @@ await pump();
 assert.equal(requests.length,beforeRequests+2);
 assert.equal(ready,true,'retry independently loads the still-current card session');
 assert.equal(submitRefIsReady(),true);
+paymentHandlers.change({value:{type:'amazon_pay'}});
+await props.submitRef.current();
+assert.equal(payments.at(-1).billingAddress.name,'Cardholder','other methods retain the existing billing contact');
 function submitRefIsReady(){return typeof props.submitRef.current==='function';}
 console.log('PASS blank delivery renders payment; guarded amounts, delivery updates, declines, PR and billing. PASS parallel startup, visible deadline and retry, and stale attempt protection.');
