@@ -43,3 +43,24 @@ assert.deepEqual(dst('2026-11-01').hours.slice(1, 3).map(h => h.label), ['1:00 A
 assert.equal(dst('2026-03-08').hours.length, 23);
 assert.equal(dst('2026-03-08').repeatedHour, false);
 console.log('Hourly conversion: Pacific boundaries, DST, deduplication, joins, refunds, cutoff, and empty hours passed.');
+
+const { siteChangeTimestamp, siteChangesByHour } = await import('../lib/hourlyConversion.js');
+assert.equal(siteChangeTimestamp('2026-12-12', '17:10'), ts('2026-12-13T01:10:00Z'));
+assert.equal(siteChangeTimestamp('2026-11-01', '01:15'), null, 'an ambiguous fall-back minute needs an explicit offset');
+assert.equal(siteChangeTimestamp('2026-03-08', '02:15'), null, 'a skipped spring-forward minute cannot be marked');
+assert.equal(siteChangeTimestamp('2026-12-12', '25:00'), null);
+const changes = [
+  { at: '2026-12-13T01:10:27Z', label: 'Billing fields' },
+  { at: '2026-12-13T01:10:00Z', label: 'Billing fields' },
+  { at: '2026-12-13T01:52:00Z', label: 'Wallet update' },
+  { at: '2026-12-13T04:06:00Z', label: 'Not live yet' },
+  { at: '2026-12-12T06:15:00Z', label: 'Other date' },
+];
+const marks = siteChangesByHour(changes, date, now);
+assert.equal(marks.size, 1);
+assert.deepEqual(marks.get(ts('2026-12-13T01:00:00Z')).map(m=>m.time), ['17:10', '17:52']);
+const noTraffic = hourlyConversion({ date, now, visits: [], orders: [], siteChanges: changes });
+assert.equal(noTraffic.hours[17].visitors, 0);
+assert.equal(noTraffic.hours[17].changes.length, 2);
+assert.equal(noTraffic.hours[17].rate, null, 'a change is not an observation of traffic');
+console.log('Site change markers: timezone, deduplication, multiple changes, and zero-traffic hours passed.');
