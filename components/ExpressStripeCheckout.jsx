@@ -222,21 +222,46 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
     };
   }, [runKey, enabled, preparing]);
 
-  // Keep the wallet host measurable while Stripe decides which buttons fit.
-  // A short loading label leaves regular checkout usable without a refresh.
-  return <div style={{ position: 'relative' }}><section aria-label="Express checkout" aria-hidden={!available && !loading} data-checkout-state={startup}
-    style={available || loading ? { marginBottom: 20 } : { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, pointerEvents: 'none' }}>
-    <p style={{ fontSize: 12, color: T.soft, textAlign: 'center', margin: '0 0 10px' }}>Express checkout</p>
-    <div style={{ position: 'relative', minHeight: 48 }}>
-      <div ref={mount} aria-hidden={!available} inert={!available ? '' : undefined} style={{ position: 'relative', minHeight: 48 }} />
-      {loading && <p role="status" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', margin: 0,
-        background: '#fff', borderRadius: 5, fontSize: 12, padding: '4px 8px', textAlign: 'center', color: T.soft }}>
-        Loading express options… You can continue below to pay by card.
-      </p>}
+  // Keep the real Stripe mount measurable underneath the gray placeholders.
+  // The loading cue does not intercept the address or card flow below.
+  const visible = available || loading;
+  const pendingPosition = { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, pointerEvents: 'none' };
+  return <div style={{ position: 'relative' }}><section aria-label="Express checkout" aria-hidden={!visible}
+    aria-busy={loading || undefined} data-checkout-state={startup}
+    style={visible ? { marginBottom: 20 } : pendingPosition}>
+    <p style={{ fontSize: 12, color: T.ink, textAlign: 'center', margin: '0 0 10px' }}>
+      {loading ? <span role="status">Loading express checkout…</span> : 'Express checkout'}
+    </p>
+    <div style={{ position: 'relative' }}>
+      {loading && <div className="express-skeleton" aria-hidden="true"><span /><span /></div>}
+      <div ref={mount} aria-hidden={!available} inert={!available ? '' : undefined}
+        style={available ? { minHeight: 56 } : { ...pendingPosition, minHeight: 56 }} />
     </div>
     {error && <p role="alert" style={{ margin: '8px 0', color: '#a13d2b' }}>{error}</p>}
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 14, color: T.soft, fontSize: 12 }}>
       <span style={{ flex: 1, height: 1, background: T.line }} /><span>OR</span><span style={{ flex: 1, height: 1, background: T.line }} />
     </div>
+    <style jsx>{`
+      .express-skeleton {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: center;
+        gap: 10px;
+        height: 56px;
+      }
+      .express-skeleton span {
+        height: 48px;
+        border-radius: 6px;
+        background: #dedede;
+        animation: si-express-pulse 1.5s ease-in-out infinite alternate;
+      }
+      @keyframes si-express-pulse {
+        from { opacity: 0.58; }
+        to { opacity: 1; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .express-skeleton span { animation: none; }
+      }
+    `}</style>
   </section></div>;
 }
