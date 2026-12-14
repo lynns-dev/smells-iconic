@@ -89,6 +89,16 @@ export default function ProductPage({ product: catalogProduct }) {
     exposeExperiment('babygirl_scent_landing_v1');
   }, [product?.id]);
   const router = useRouter();
+  React.useEffect(() => {
+    if (!router.isReady || router.asPath.split('#')[1] !== 'reviews') return;
+    // The reviews section can mount after navigation in the alternate product layouts.
+    const frame = window.requestAnimationFrame(() => {
+      const section = document.getElementById('reviews');
+      section?.focus({ preventScroll: true });
+      section?.scrollIntoView({ block: 'start' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [router.isReady, router.asPath, router.isFallback, product?.id, babygirlVariant, c.perfumeVariant]);
   const [quantity, setQuantity] = React.useState(1);
   const [openSection, setOpenSection] = React.useState('scent-story');
   const [openFaq, setOpenFaq] = React.useState(null);
@@ -453,7 +463,7 @@ export default function ProductPage({ product: catalogProduct }) {
       </section>}
 
       {/* REVIEWS */}
-      <section id="reviews" style={narrowBand}>
+      <section id="reviews" tabIndex={-1} style={{ ...narrowBand, scrollMarginTop: 112 }}>
         <div style={{ ...narrowWrap, textAlign: 'center' }}>
           <p style={S.label}>The verdict</p>
           {reviewData.count > 0 && (
