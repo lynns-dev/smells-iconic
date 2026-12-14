@@ -536,7 +536,7 @@ export default function CheckoutPage() {
   const checkoutCodeSavings = confirmedMist ? couponSavingsCents(appliedDiscount, discountableCents(pricedCart)) / 100 : codeDiscountAmount;
   const automaticSavings = appliedDiscount?.automatic && appliedDiscount.code === AUTOMATIC_CHECKOUT_CODE && checkoutCodeSavings > 0
     ? checkoutCodeSavings : 0;
-  const automaticSavingsCopy = automaticSavings > 0 ? `15% off applied · You saved ${automaticSavings.toFixed(2)}` : '';
+  const automaticSavingsCopy = automaticSavings > 0 ? `15% off applied · You saved $${automaticSavings.toFixed(2)}` : '';
   const shippingCost = shippingFor(checkoutTotal);
   const grandTotal = (confirmedMist ? checkoutTotal - checkoutCodeSavings : discountedTotal) + shippingCost;
   const subtotal = pricedCart.reduce((sum, item) => sum + (item.originalPrice ?? item.price) * item.quantity, 0);
