@@ -284,22 +284,13 @@ export default function ProductPage({ product: catalogProduct }) {
               </div>
             )}
 
-            {inProofTest && proofVariant === 'proof' && (
+            {inProofTest && proofVariant === 'proof' && reviewData.reviews[0] && (
               <div style={proofBox}>
-                {product.notes && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: reviewData.reviews[0] ? 10 : 0 }}>
-                    {Object.values(product.notes).flatMap((v) => String(v).split('·')).map((n) => n.trim()).filter(Boolean).slice(0, 6).map((n) => (
-                      <span key={n} style={noteChip}>{n}</span>
-                    ))}
-                  </div>
-                )}
-                {reviewData.reviews[0] && (
-                  <p style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: T.ink }}>
-                    <span style={{ letterSpacing: '1px' }}>{'★'.repeat(Math.round(reviewData.reviews[0].rating || 5))}</span>{' '}
-                    “{String(reviewData.reviews[0].text).slice(0, 140)}{String(reviewData.reviews[0].text).length > 140 ? '…' : ''}”
-                    {reviewData.reviews[0].author && <span style={{ color: T.soft }}> — {reviewData.reviews[0].author}</span>}
-                  </p>
-                )}
+                <p style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: T.ink }}>
+                  <span style={{ letterSpacing: '1px' }}>{'★'.repeat(Math.round(reviewData.reviews[0].rating || 5))}</span>{' '}
+                  “{String(reviewData.reviews[0].text).slice(0, 140)}{String(reviewData.reviews[0].text).length > 140 ? '…' : ''}”
+                  {reviewData.reviews[0].author && <span style={{ color: T.soft }}> — {reviewData.reviews[0].author}</span>}
+                </p>
               </div>
             )}
 
@@ -630,7 +621,6 @@ const qtyWrap = { display: 'flex', alignItems: 'center', border: `1px solid ${T.
 const qtyBtn = { width: 40, height: '100%', border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 15, color: T.ink };
 const qtyValue = { width: 30, textAlign: 'center', fontSize: 13 };
 const proofBox = { border: `1px solid ${T.line}`, background: T.paper, padding: '12px 14px', marginBottom: 16 };
-const noteChip = { fontSize: 11, letterSpacing: '0.06em', border: `1px solid ${T.line}`, background: T.white, padding: '3px 9px', borderRadius: 999 };
 const badgeRow = { fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: T.soft, marginTop: 4 };
 
 const trioCard = {
