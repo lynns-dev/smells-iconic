@@ -24,7 +24,7 @@ function ReturnIcon() {
 export default function TopBanner() {
   return (
     <>
-    <div style={styles.promo}>15% off with code <strong>JINGLE15</strong></div>
+    <div style={styles.promo}><strong>15% off</strong> automatically at checkout</div>
     <div className="top-banner" style={styles.bar}>
       <div className="top-banner-item" style={styles.item}><ShipIcon /><span>Free Shipping Over $50</span></div>
       <div className="top-banner-item" style={styles.item}><ReturnIcon /><span>45-Day Money-Back Guarantee</span></div>

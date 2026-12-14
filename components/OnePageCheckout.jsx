@@ -2,7 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { T } from '../lib/theme';
 
-export default function OnePageCheckout({ summary, total, children }) {
+export default function OnePageCheckout({ summary, total, savingsLabel, children }) {
   const [open, setOpen] = React.useState(false);
   return (
     <div className="one-checkout">
@@ -21,6 +21,7 @@ export default function OnePageCheckout({ summary, total, children }) {
           <button type="button" className="one-checkout-summary-toggle" aria-expanded={open} aria-controls="one-checkout-summary-items" onClick={() => setOpen(!open)}>
             <span>{open ? 'Hide' : 'Show'} order summary <span aria-hidden="true">{open ? '⌃' : '⌄'}</span></span><strong>${total.toFixed(2)}</strong>
           </button>
+          {savingsLabel && <p className="one-checkout-mobile-savings" aria-live="polite">{savingsLabel}</p>}
           <div id="one-checkout-summary-items" className={'one-checkout-summary-items' + (open ? ' expanded' : '')}>{summary}</div>
         </aside>
         <div className="one-checkout-form">{children}
@@ -53,7 +54,7 @@ export default function OnePageCheckout({ summary, total, children }) {
         .one-checkout-summary { grid-area: summary; min-width: 0; box-sizing: border-box; background: #f5f5f5; border-left: 1px solid var(--checkout-line); padding: 36px clamp(24px, 4vw, 46px) 38px; }
         .one-checkout-summary-items { max-width: 460px; position: sticky; top: 28px; }
         .one-checkout-summary-items > :global(div) { border: 0 !important; background: transparent !important; padding: 0 !important; }
-        .one-checkout-summary-toggle { display: none; }
+        .one-checkout-summary-toggle, .one-checkout-mobile-savings { display: none; }
         .one-checkout-form :global(.checkout-pay-total) { display: none; }
         .one-checkout-policies { display: flex; gap: 12px 18px; flex-wrap: wrap; border-top: 1px solid var(--checkout-line); margin-top: 28px; padding-top: 20px; font-size: 12px; }
         .one-checkout-policies :global(a) { text-decoration: underline; color: inherit; }
@@ -73,6 +74,7 @@ export default function OnePageCheckout({ summary, total, children }) {
           .one-checkout-form :global(.checkout-pay-total strong) { font-size: 20px; white-space: nowrap; }
           .one-checkout-summary { border-left: 0; border-bottom: 1px solid var(--checkout-line); padding: 0; }
           .one-checkout-summary-toggle { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 15px 16px; min-height: 48px; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+          .one-checkout-mobile-savings { display: block; margin: -3px 16px 12px; font-size: 12px; line-height: 1.35; }
           .one-checkout-summary-items { display: none; position: static; padding: 0 16px 18px; max-width: none; }
           .one-checkout-summary-items.expanded { display: block; }
         }

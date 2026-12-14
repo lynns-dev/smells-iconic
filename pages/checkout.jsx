@@ -156,22 +156,15 @@ function OrderItemList({ cart, setQty }) {
   );
 }
 
-// Items, discount code and totals — the mobile order summary, at the top of the page.
+// Totals lead; optional discount entry follows them when this panel owns it.
 function OrderSummaryPanel({
   cart, setQty, subtotal, discountTotal, codeDiscountAmount, appliedDiscount, shippingCost, addressEntered,
   grandTotal, shippingEstimate, discountCode, setDiscountCode, discountMessage, setDiscountMessage,
-  clearDiscount, handleApplyDiscount, canApplyDiscount, checkingDiscount, discountDisabled, announceDiscount,
+  clearDiscount, handleApplyDiscount, canApplyDiscount, checkingDiscount, discountDisabled, announceDiscount, showDiscount = true,
 }) {
   return (
     <div style={reviewCard}>
       <OrderItemList cart={cart} setQty={setQty} />
-
-      <CheckoutDiscount
-        discountCode={discountCode} setDiscountCode={setDiscountCode} discountMessage={discountMessage}
-        setDiscountMessage={setDiscountMessage} appliedDiscount={appliedDiscount} clearDiscount={clearDiscount}
-        handleApplyDiscount={handleApplyDiscount} canApplyDiscount={canApplyDiscount}
-        checkingDiscount={checkingDiscount} discountDisabled={discountDisabled} announceDiscount={announceDiscount}
-      />
 
       <div style={{ marginTop: 16, paddingTop: 16, borderTop: `1px solid ${T.line}` }}>
         <Totals
@@ -179,6 +172,11 @@ function OrderSummaryPanel({
           appliedDiscount={appliedDiscount} shippingCost={shippingCost} addressEntered={addressEntered} grandTotal={grandTotal} shippingEstimate={shippingEstimate}
         />
       </div>
+      {showDiscount && <CheckoutDiscount
+        discountCode={discountCode} setDiscountCode={setDiscountCode} discountMessage={discountMessage}
+        setDiscountMessage={setDiscountMessage} appliedDiscount={appliedDiscount} clearDiscount={clearDiscount}
+        handleApplyDiscount={handleApplyDiscount} canApplyDiscount={canApplyDiscount}
+        checkingDiscount={checkingDiscount} discountDisabled={discountDisabled} announceDiscount={announceDiscount} />}
     </div>
   );
 }
@@ -216,7 +214,10 @@ function Totals({ subtotal, discountTotal, codeDiscountAmount, appliedDiscount, 
       )}
       {codeDiscountAmount > 0 && (
         <div style={summaryRow}>
-          <span style={{ color: T.soft }}>Promo ({appliedDiscount.code})</span>
+          <span style={{ color: T.soft }}>
+            {appliedDiscount?.automatic && appliedDiscount.code === AUTOMATIC_CHECKOUT_CODE
+              ? '15% off automatically applied' : `Promo (${appliedDiscount?.code || 'discount'})`}
+          </span>
           <span>−${codeDiscountAmount.toFixed(2)}</span>
         </div>
       )}
@@ -470,10 +471,6 @@ export default function CheckoutPage() {
   }, [step]);
 
   React.useEffect(() => {
-    if (appliedDiscount) setDiscountCode(appliedDiscount.code);
-  }, [appliedDiscount]);
-
-  React.useEffect(() => {
     if (hydrated && cart.length === 0) router.replace('/shop');
   }, [hydrated, cart.length, router]);
 
@@ -537,6 +534,9 @@ export default function CheckoutPage() {
     ? { ...item, price: ADDON_PRICE, originalPrice: item.price } : item) : cart;
   const checkoutTotal = confirmedMist ? pricedCart.reduce((sum, item) => sum + item.price * item.quantity, 0) : total;
   const checkoutCodeSavings = confirmedMist ? couponSavingsCents(appliedDiscount, discountableCents(pricedCart)) / 100 : codeDiscountAmount;
+  const automaticSavings = appliedDiscount?.automatic && appliedDiscount.code === AUTOMATIC_CHECKOUT_CODE && checkoutCodeSavings > 0
+    ? checkoutCodeSavings : 0;
+  const automaticSavingsCopy = automaticSavings > 0 ? `15% off applied · You saved ${automaticSavings.toFixed(2)}` : '';
   const shippingCost = shippingFor(checkoutTotal);
   const grandTotal = (confirmedMist ? checkoutTotal - checkoutCodeSavings : discountedTotal) + shippingCost;
   const subtotal = pricedCart.reduce((sum, item) => sum + (item.originalPrice ?? item.price) * item.quantity, 0);
@@ -990,7 +990,8 @@ export default function CheckoutPage() {
       {submitting ? 'Processing…' : 'Pay now'}
     </button>;
     return (
-      <OnePageCheckout total={grandTotal} summary={<OrderSummaryPanel cart={pricedCart} setQty={setQty} {...totalsProps} {...discountProps} announceDiscount={!showPayment || singlePage} codeDiscountAmount={checkoutCodeSavings} shippingEstimate={deliveryEstimate} />}>
+      <OnePageCheckout total={grandTotal} savingsLabel={automaticSavingsCopy}
+        summary={<OrderSummaryPanel cart={pricedCart} setQty={setQty} {...totalsProps} {...discountProps} showDiscount={!showPayment || singlePage} codeDiscountAmount={checkoutCodeSavings} shippingEstimate={deliveryEstimate} />}>
         <div ref={formTopRef} />
         <form onSubmit={showPayment ? submitPayment : submitDelivery} style={{ position: 'relative' }}
           aria-label={singlePage ? undefined : showPayment ? 'Payment details' : 'Contact and delivery'}>
@@ -1031,13 +1032,11 @@ export default function CheckoutPage() {
           {paymentFields}
           {showPayment && <>
             {errorNotice}
-            {!singlePage && canApplyDiscount && <div style={{ marginTop: 24 }}>
-              <CheckoutDiscount {...discountProps} />
-            </div>}
             {!singlePage && <div className="checkout-pay-total" data-testid="checkout-pay-total" aria-live="polite" aria-atomic="true">
-              <span>Total</span>
+              <span>Total{automaticSavingsCopy && <small style={{ display: 'block', fontSize: 12, lineHeight: 1.4, fontWeight: 500 }}>{automaticSavingsCopy}</small>}</span>
               <strong>${grandTotal.toFixed(2)}</strong>
             </div>}
+            {!singlePage && canApplyDiscount && <CheckoutDiscount {...discountProps} />}
             {payButton}
           </>}
         </form>
@@ -1328,11 +1327,8 @@ export default function CheckoutPage() {
             <OrderItemList cart={cart} setQty={setQty} />
           </div>
 
-          <div style={{ marginBottom: 16 }}>
-            <CheckoutDiscount {...discountProps} />
-          </div>
-
           <Totals {...totalsProps} big />
+          <CheckoutDiscount {...discountProps} />
 
           <FeaturedReviews reviews={featuredReviews} />
         </aside>
