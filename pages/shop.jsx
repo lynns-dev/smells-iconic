@@ -49,10 +49,16 @@ export default function ShopPage() {
               <div className="collection-card-text" style={cardText}>
                 <Link className="collection-title" href={`/product/${p.id}`} style={{ fontFamily: T.display, fontWeight: 300, fontSize: 17, lineHeight: 1.35, display: 'block' }}>{p.name}</Link>
                 {reviews[p.id]?.count > 0 && (
-                  <div style={ratingRow}>
-                    <span style={{ letterSpacing: '1.5px', color: T.ink }}>{'★'.repeat(Math.round(reviews[p.id].average))}{'☆'.repeat(5 - Math.round(reviews[p.id].average))}</span>
-                    {' '}{reviews[p.id].average.toFixed(1)} ({reviews[p.id].count})
-                  </div>
+                  <Link
+                    href={`/product/${p.id}#reviews`}
+                    aria-label={`Read reviews for ${p.name}: ${reviews[p.id].average.toFixed(1)} out of 5, ${reviews[p.id].count} ${reviews[p.id].count === 1 ? 'review' : 'reviews'}`}
+                    style={ratingRow}
+                  >
+                    <span aria-hidden="true" style={{ letterSpacing: '1.5px', color: T.ink }}>{'★'.repeat(Math.round(reviews[p.id].average))}{'☆'.repeat(5 - Math.round(reviews[p.id].average))}</span>
+                    <span style={{ textDecoration: 'underline', textUnderlineOffset: 2 }}>
+                      {reviews[p.id].average.toFixed(1)} ({reviews[p.id].count})
+                    </span>
+                  </Link>
                 )}
                 <div className="collection-notes" style={{ fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: T.soft, margin: '8px 0 10px' }}>{p.tagline}</div>
                 <CollectionPurchase product={p} onAdd={() => c.add(p)} />
@@ -103,4 +109,4 @@ const card = { textAlign: 'left' };
 const badge = { position: 'absolute', top: 14, right: 14, fontSize: 9, letterSpacing: '0.18em', textTransform: 'uppercase', color: T.ink, background: 'rgba(251,245,241,0.92)', padding: '6px 10px', zIndex: 1 };
 const imgWrap = { position: 'relative', aspectRatio: '1/1', display: 'block', overflow: 'hidden', width: '100%' };
 const cardText = { padding: '16px 0 0', textAlign:'left' };
-const ratingRow = { display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 6, fontSize: 12, color: T.soft, marginTop: 8, fontFamily: T.sans };
+const ratingRow = { display: 'inline-flex', minHeight: 24, textDecoration: 'none', alignItems: 'center', justifyContent: 'flex-start', gap: 6, fontSize: 12, color: T.soft, marginTop: 8, fontFamily: T.sans };
