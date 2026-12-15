@@ -446,6 +446,7 @@ export default function AdminDashboard() {
           )}
         </div>
 
+        {tab === 'hourly-conversion' && <HourlyConversion refreshKey={refreshKey} />}
         {tab === 'orders' && <OrdersTab refreshKey={refreshKey} />}
         {tab === 'visitors' && <VisitorsTab refreshKey={refreshKey} />}
         {tab === 'live-chat' && <LiveShopChatAdmin />}
@@ -498,8 +499,6 @@ export default function AdminDashboard() {
           <StatCard label={`Revenue ${rangePhrase(dashRange)}`} value={dashboard ? `$${dashboard.revenue.toFixed(2)}` : '—'} />
           <StatCard label={`Orders ${rangePhrase(dashRange)}`} value={dashboard ? dashboard.orderCount : '—'} />
         </div>
-
-        <HourlyConversion refreshKey={refreshKey} />
 
         {/* LIVE VIEW — Shopify-style unified live module: big visitor count,
             funnel-stage breakdown as one segmented bar, locations,
@@ -935,6 +934,7 @@ function FunnelStep({ label, value, rate }) {
 
 const ADMIN_TABS = [
   ['dashboard', 'Dashboard'],
+  ['hourly-conversion', 'Conversion by Hour'],
   ['orders', 'Orders'],
   ['visitors', 'Visitors'],
   ['live-chat', 'Live Chat'],
