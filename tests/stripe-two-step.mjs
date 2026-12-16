@@ -95,7 +95,7 @@ async function fixture(saved = null, singlePage = false, scenario = {}) {
     paymentFetch: {paymentFetch: () => { throw new Error('Unexpected processor request'); }},
   };
   const context = vm.createContext({
-    console, URLSearchParams, AbortController, setTimeout, clearTimeout, window: {location: {href: 'https://shop.example.test/checkout', search: scenario.search || ''}},
+    document: {addEventListener() {}, removeEventListener() {}}, console, URLSearchParams, AbortController, setTimeout, clearTimeout, setInterval: () => 1, clearInterval: () => {}, window: {addEventListener() {}, removeEventListener() {}, location: {href: 'https://shop.example.test/checkout', search: scenario.search || ''}},
     process: {env: {NEXT_PUBLIC_STRIPE_CHECKOUT_ENABLED: 'true'}},
     fetch: async url => {
       assert.equal(url, '/api/subscribe', 'the browser never called a live API');
@@ -143,15 +143,11 @@ async function fixture(saved = null, singlePage = false, scenario = {}) {
     p.submitRef.current = async () => { submits++; };
     p.onReady(true);
   }
-  async function runAutoDiscount() {
+  function runMountEffects() {
     render();
-    const effect = effects.find(callback => String(callback).includes("applyDiscount(AUTOMATIC_CHECKOUT_CODE"));
-    assert.ok(effect, 'the checkout schedules the automatic coupon effect');
-    effect();
-    await Promise.resolve();
-    await Promise.resolve();
+    for (const effect of effects.slice()) effect();
   }
-  return {render, runAutoDiscount, discountCalls, wallet, fields, nearPayDiscount, nearPayTotal, summary, releaseManual: () => releaseManualDiscount(), address, email, form, button, event, ready, visible, tracked, submits: () => submits};
+  return {render, runMountEffects, discountCalls, wallet, fields, nearPayDiscount, nearPayTotal, summary, releaseManual: () => releaseManualDiscount(), address, email, form, button, event, ready, visible, tracked, submits: () => submits};
 }
 const qa = await fixture();
 assert.equal(qa.wallet().props.amount, 28.8);
@@ -208,7 +204,7 @@ assert.ok(invalidResume.form('Contact and delivery'), 'stale invalid address rel
 const onePage = await fixture(null, true);
 assert.ok(onePage.address('ship') && onePage.wallet() && onePage.fields(), 'single-page fallback still works');
 assert.equal(onePage.button('Continue to payment'), undefined);
-assert.equal(onePage.nearPayDiscount(), undefined, 'single-page layout keeps one entry point');
+assert.ok(onePage.nearPayDiscount(), 'single-page layout also keeps the field near Pay now');
 assert.equal(onePage.nearPayTotal(), undefined, 'the one-page variant is unchanged');
 assert.match(layout, /checkout-pay-total\) \{ display: none; \}/);
 assert.match(layout, /@media \(max-width: 760px\) \{[\s\S]*?checkout-pay-total\) \{\s*display: flex/);
@@ -218,8 +214,8 @@ codeTest.ready();
 assert.ok(codeTest.nearPayDiscount(), 'payment step adds a code field');
 const paymentMarkup = JSON.stringify(codeTest.form('Payment details'), (key,val)=>key === 'current' ? undefined : val);
 assert.ok(paymentMarkup.indexOf('CheckoutDiscount') < paymentMarkup.indexOf('Pay now'), 'discount is above Pay now');
-assert.ok(paymentMarkup.indexOf('CheckoutDiscount') < paymentMarkup.indexOf('checkout-pay-total'));
-assert.ok(paymentMarkup.indexOf('checkout-pay-total') < paymentMarkup.indexOf('Pay now'), 'mobile total is directly above Pay now');
+assert.ok(paymentMarkup.indexOf('checkout-pay-total') < paymentMarkup.indexOf('CheckoutDiscount'));
+assert.ok(paymentMarkup.indexOf('checkout-pay-total') < paymentMarkup.indexOf('Pay now'), 'mobile total remains above Pay now');
 const getDisplayedTotal = qa => qa.nearPayTotal().props.children[1].props.children.join('');
 assert.equal(getDisplayedTotal(codeTest), '$28.80');
 assert.equal(codeTest.summary().appliedDiscount.code, 'JINGLE15');
@@ -247,37 +243,23 @@ assert.equal(codeTest.wallet().props.amount, 27.4);
 assert.equal(codeTest.submits(), 0, 'applying a code never submits payment');
 console.log('PASS two-step delivery validation, upfront express, unchanged price/coupon, step navigation, guarded payment, separate billing, and Puerto Rico resume.');
 
-const jingle = await fixture(null, false, {fresh:true});
-assert.equal(jingle.wallet().props.preparing, true, 'wait for the coupon before mounting any wallet');
-await jingle.runAutoDiscount();
-assert.deepEqual(jingle.discountCalls,[{code:'JINGLE15',automatic:true}]);
-assert.equal(jingle.wallet().props.amount, 28.8);
-assert.equal(jingle.wallet().props.discountCode, 'JINGLE15');
-assert.equal(jingle.wallet().props.preparing, false);
-jingle.email().props.onChange({target: {value: sampleEmail}});
-jingle.address('ship').props.onChange(fakeShipping);
-await jingle.form('Contact and delivery').props.onSubmit(jingle.event());
-assert.equal(jingle.fields().props.getPayload().discountCode, 'JINGLE15');
-assert.equal(jingle.fields().props.getPayload().amount, 28.8);
-
-const optedOut = await fixture({promoDismissed:true}, false, {fresh:true});
-await optedOut.runAutoDiscount();
-assert.equal(optedOut.discountCalls.length, 0);
-assert.equal(optedOut.wallet().props.amount, 33);
+const fresh = await fixture(null, false, {fresh:true});
+fresh.runMountEffects();
+assert.equal(fresh.discountCalls.length, 0, 'nothing validates or applies a code on checkout entry');
+assert.equal(fresh.wallet().props.discountCode, '');
+assert.equal(fresh.wallet().props.amount, 33);
+assert.equal(fresh.wallet().props.preparing, false);
+fresh.email().props.onChange({target: {value: sampleEmail}});
+fresh.address('ship').props.onChange(fakeShipping);
+await fresh.form('Contact and delivery').props.onSubmit(fresh.event());
+assert.equal(fresh.fields().props.getPayload().discountCode, '');
+assert.equal(fresh.fields().props.getPayload().amount, 33);
+await fresh.nearPayDiscount().props.handleApplyDiscount('JINGLE15');
+assert.deepEqual(fresh.discountCalls, [{code:'JINGLE15',automatic:false}]);
+assert.equal(fresh.wallet().props.discountCode, 'JINGLE15');
+assert.equal(fresh.fields().props.getPayload().amount, 28.8);
 const manual = await fixture(null, false, {manual:true});
-await manual.runAutoDiscount();
+manual.runMountEffects();
 assert.equal(manual.discountCalls.length, 0);
 assert.equal(manual.wallet().props.discountCode, 'BETTER20');
-const recovery = await fixture(null, false, {fresh:true,search:'?utm_content=recovery_text_1'});
-await recovery.runAutoDiscount();
-assert.equal(recovery.discountCalls.length, 0, 'recipient recovery offers remain separate from JINGLE15');
-assert.equal(recovery.wallet().props.discountCode, '');
-const daddy = await fixture(null, false, {fresh:true,daddy:true});
-await daddy.runAutoDiscount();
-assert.equal(daddy.discountCalls.length, 0, 'first-order offer stays separate from JINGLE15');
-const inactive = await fixture(null, false, {fresh:true,invalid:true});
-await inactive.runAutoDiscount();
-assert.equal(inactive.wallet().props.discountCode, '');
-assert.equal(inactive.wallet().props.amount,33);
-assert.equal(inactive.wallet().props.preparing,false,'an inactive code does not block payment');
-console.log('Automatic checkout discount, preserved alternatives, and inactive code passed.');
+console.log('PASS fresh checkout has no automatic discount, existing manual selection survives, and JINGLE15 still applies by request.');
