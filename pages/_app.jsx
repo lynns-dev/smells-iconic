@@ -1,4 +1,3 @@
-import LiveShopChat from '../components/LiveShopChat';
 import React from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
@@ -202,7 +201,6 @@ export default function App({ Component, pageProps }) {
         )}
       </Head>
       <Tracking />
-      <LiveShopChat />
       <div key={router.asPath} className="page-fade"
         data-clarity-mask={canRecordClarityUrl(router.asPath, 'https://www.smellsiconic.com') ? undefined : 'true'}>
         <Component {...pageProps} />
