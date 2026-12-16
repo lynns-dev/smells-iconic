@@ -694,7 +694,7 @@ export default function AdminDashboard() {
             <div className="funnel-grid" style={funnelGrid}>
               <FunnelStep label="Visitors" value={dashboard.funnel.pageviews} />
               <FunnelStep label="Added to cart" value={dashboard.funnel.addToCart} rate={`${dashboard.funnel.addToCartRate}% of visitors`} />
-              <FunnelStep label="Started checkout" value={dashboard.funnel.checkoutStarts} rate={`${dashboard.funnel.checkoutRate}% of adds`} />
+              <FunnelStep label="Started checkout" value={dashboard.funnel.checkoutStarts} rate="Counted separately from cart adds" />
               <FunnelStep label="Purchased" value={dashboard.funnel.purchases} rate={`${dashboard.funnel.conversionRate}% of visitors`} />
             </div>
           )}
