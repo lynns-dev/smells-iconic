@@ -1,4 +1,3 @@
-import { AUTOMATIC_CHECKOUT_CODE } from '../lib/automaticCheckoutDiscount';
 import { isRecoveryCode } from '../lib/checkoutRecoveryCode';
 import OnePageCheckout from '../components/OnePageCheckout';
 import { isPuertoRicoAddress, puertoRicoShippingAddressError } from '../lib/puertoRicoShipping';
@@ -215,8 +214,7 @@ function Totals({ subtotal, discountTotal, codeDiscountAmount, appliedDiscount, 
       {codeDiscountAmount > 0 && (
         <div style={summaryRow}>
           <span style={{ color: T.soft }}>
-            {appliedDiscount?.automatic && appliedDiscount.code === AUTOMATIC_CHECKOUT_CODE
-              ? '15% off automatically applied' : `Promo (${appliedDiscount?.code || 'discount'})`}
+            {`Promo (${appliedDiscount?.code || 'discount'})`}
           </span>
           <span>−${codeDiscountAmount.toFixed(2)}</span>
         </div>
@@ -396,8 +394,6 @@ export default function CheckoutPage() {
   const [googleAvailable, setGoogleAvailable] = React.useState(false);
 
   const [discountCode, setDiscountCode] = React.useState(savedProgress?.discountCode ?? '');
-  const [promoDismissed, setPromoDismissed] = React.useState(Boolean(savedProgress?.promoDismissed));
-  const [promoChecked, setPromoChecked] = React.useState(false);
   const [discountMessage, setDiscountMessage] = React.useState('');
   const [checkingDiscount, setCheckingDiscount] = React.useState(false);
   const discountRequest = React.useRef(null);
@@ -405,34 +401,14 @@ export default function CheckoutPage() {
   const [stripeReady, setStripeReady] = React.useState(false);
   const stripeSubmitRef = React.useRef(null);
   const [error, setError] = React.useState('');
-  // Validate the existing public code; never set a second promo or remember
-  // an automatically applied coupon as a shopper's saved manual choice.
-  const recoveryVisit = /^recovery_text_[123]$/.test(String(router.query?.utm_content ||
-    (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('utm_content') : '') || ''));
-  const manualCouponActive = Boolean(appliedDiscount && !appliedDiscount.automatic);
-  const promoEligible = hydrated && cart.length > 0 && canApplyDiscount && !promoDismissed &&
-    !manualCouponActive && !recoveryVisit && !checkingMist && !confirmedMist;
-  const promoPending = promoEligible && !promoChecked && !appliedDiscount;
-  const skipAutomaticCoupon = !promoEligible && Boolean(appliedDiscount?.automatic);
+  // Clear any legacy automatic coupon without touching a shopper-entered code.
+  const skipAutomaticCoupon = Boolean(appliedDiscount?.automatic);
   React.useEffect(() => {
     if (skipAutomaticCoupon) clearAutomaticDiscount();
   }, [skipAutomaticCoupon, clearAutomaticDiscount]);
-  React.useEffect(() => () => clearAutomaticDiscount(), [clearAutomaticDiscount]);
-  React.useEffect(() => {
-    if (!promoEligible) return;
-    let active = true;
-    const controller = new AbortController();
-    setPromoChecked(false);
-    const finish = () => { if (active) setPromoChecked(true); };
-    const timer = setTimeout(() => { controller.abort(); finish(); }, 1800);
-    applyDiscount(AUTOMATIC_CHECKOUT_CODE, { automatic: true, signal: controller.signal })
-      .finally(() => { clearTimeout(timer); finish(); });
-    return () => { active = false; clearTimeout(timer); controller.abort(); };
-  }, [promoEligible, applyDiscount]);
 
   const editDiscountCode = setDiscountCode;
   const clearDiscount = React.useCallback(() => {
-    setPromoDismissed(true);
     clearCartDiscount();
     setError(current => /discount|promo.*code/i.test(current) ? '' : current);
   }, [clearCartDiscount]);
@@ -452,8 +428,8 @@ export default function CheckoutPage() {
     .map((r) => ({ ...r, author: r.author ? `${r.author}, Verified Buyer` : 'Verified Buyer' })), [allReviews]);
 
   React.useEffect(() => {
-    saveCheckoutProgress({ step, email, newsletter, shipping, discountCode, explicitEmailOptIn, promoDismissed });
-  }, [step, email, newsletter, shipping, discountCode, explicitEmailOptIn, promoDismissed]);
+    saveCheckoutProgress({ step, email, newsletter, shipping, discountCode, explicitEmailOptIn });
+  }, [step, email, newsletter, shipping, discountCode, explicitEmailOptIn]);
 
   React.useEffect(() => {
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -534,9 +510,6 @@ export default function CheckoutPage() {
     ? { ...item, price: ADDON_PRICE, originalPrice: item.price } : item) : cart;
   const checkoutTotal = confirmedMist ? pricedCart.reduce((sum, item) => sum + item.price * item.quantity, 0) : total;
   const checkoutCodeSavings = confirmedMist ? couponSavingsCents(appliedDiscount, discountableCents(pricedCart)) / 100 : codeDiscountAmount;
-  const automaticSavings = appliedDiscount?.automatic && appliedDiscount.code === AUTOMATIC_CHECKOUT_CODE && checkoutCodeSavings > 0
-    ? checkoutCodeSavings : 0;
-  const automaticSavingsCopy = automaticSavings > 0 ? `15% off applied · You saved $${automaticSavings.toFixed(2)}` : '';
   const shippingCost = shippingFor(checkoutTotal);
   const grandTotal = (confirmedMist ? checkoutTotal - checkoutCodeSavings : discountedTotal) + shippingCost;
   const subtotal = pricedCart.reduce((sum, item) => sum + (item.originalPrice ?? item.price) * item.quantity, 0);
@@ -902,7 +875,7 @@ export default function CheckoutPage() {
     const section = { marginTop: 24 };
     const oneLabel = { fontSize: 14, margin: '16px 0 8px', fontWeight: 600, color: T.ink };
     const separateBillingReady = addressComplete(billing) && Boolean(billing.name.trim());
-    const paymentReady = stripeDetailsReady && stripeReady && !checkingMist && !checkingDiscount && !promoPending && !skipAutomaticCoupon && (sameBilling || separateBillingReady);
+    const paymentReady = stripeDetailsReady && stripeReady && !checkingMist && !checkingDiscount && !skipAutomaticCoupon && (sameBilling || separateBillingReady);
     const showPayment = singlePage || step === 2;
     const continueStyle = { ...bigButton, height: 54, borderRadius: 6, marginTop: 22 };
     // Preserve Stripe's original startup and measurable host on either step.
@@ -972,7 +945,7 @@ export default function CheckoutPage() {
       <section style={paymentVisibility} aria-hidden={!showPayment} inert={showPayment ? undefined : ''} aria-labelledby="checkout-payment">
         <h2 id="checkout-payment" style={stepTitle}>Payment</h2>
         <p style={{ fontSize: 14, color: T.soft, margin: '5px 0 12px' }}>All transactions are secure and encrypted.</p>
-        {!checkingMist && (promoPending || skipAutomaticCoupon ? <p role="status">Preparing your order total…</p>
+        {!checkingMist && (skipAutomaticCoupon ? <p role="status">Preparing your order total…</p>
           : <DeferredStripePayment walletMounted={walletBoot.mounted} startImmediately={showPayment}
           submitRef={stripeSubmitRef} onReady={setStripeReady} onBusy={setSubmitting} disabled={submitting} onError={setError}
           getBillingAddress={() => sameBilling ? shipping : separateBillingReady ? billing : null}
@@ -990,8 +963,8 @@ export default function CheckoutPage() {
       {submitting ? 'Processing…' : 'Pay now'}
     </button>;
     return (
-      <OnePageCheckout total={grandTotal} savingsLabel={automaticSavingsCopy}
-        summary={<OrderSummaryPanel cart={pricedCart} setQty={setQty} {...totalsProps} {...discountProps} showDiscount={!showPayment || singlePage} codeDiscountAmount={checkoutCodeSavings} shippingEstimate={deliveryEstimate} />}>
+      <OnePageCheckout total={grandTotal}
+        summary={<OrderSummaryPanel cart={pricedCart} setQty={setQty} {...totalsProps} {...discountProps} announceDiscount={!showPayment} codeDiscountAmount={checkoutCodeSavings} shippingEstimate={deliveryEstimate} />}>
         <div ref={formTopRef} />
         <form onSubmit={showPayment ? submitPayment : submitDelivery} style={{ position: 'relative' }}
           aria-label={singlePage ? undefined : showPayment ? 'Payment details' : 'Contact and delivery'}>
@@ -1001,7 +974,7 @@ export default function CheckoutPage() {
             <button type="button" onClick={() => setSkipMistOffer(true)} style={{ marginLeft: 8 }}>Pay regular price instead</button>
           </p> : <ExpressStripeCheckout amount={grandTotal} items={pricedCart} discountCode={appliedDiscount?.code || ''}
             firstOrderMistEmail={confirmedMist ? emailForMist : undefined}
-            freeShipping={shippingCost === 0} preparing={promoPending || skipAutomaticCoupon} disabled={submitting || checkingDiscount} onBusy={setSubmitting} onSettled={walletBoot.settle}
+            freeShipping={shippingCost === 0} preparing={skipAutomaticCoupon} disabled={submitting || checkingDiscount} onBusy={setSubmitting} onSettled={walletBoot.settle}
             getContext={() => ({ eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId(), visitorId: getVisitorId() })} />}
           {!singlePage && <p aria-live="polite" style={{ color: T.soft, fontSize: 13, fontWeight: 600, margin: '0 0 12px' }}>
             {step === 1 ? 'Step 1 of 2 · Delivery' : 'Step 2 of 2 · Payment'}
@@ -1033,10 +1006,10 @@ export default function CheckoutPage() {
           {showPayment && <>
             {errorNotice}
             {!singlePage && <div className="checkout-pay-total" data-testid="checkout-pay-total" aria-live="polite" aria-atomic="true">
-              <span>Total{automaticSavingsCopy && <small style={{ display: 'block', fontSize: 12, lineHeight: 1.4, fontWeight: 500 }}>{automaticSavingsCopy}</small>}</span>
+              <span>Total</span>
               <strong>${grandTotal.toFixed(2)}</strong>
             </div>}
-            {!singlePage && canApplyDiscount && <CheckoutDiscount {...discountProps} />}
+            <CheckoutDiscount {...discountProps} />
             {payButton}
           </>}
         </form>
@@ -1292,6 +1265,7 @@ export default function CheckoutPage() {
 
                 {error && <p ref={errorRef} style={errorText}>{error}</p>}
 
+                <CheckoutDiscount {...discountProps} />
                 <div style={{ display: 'flex', gap: 12, marginTop: 24 }}>
                   <button type="button" onClick={() => goToStep(1)} style={{ ...bigButtonSecondary, display: singlePage ? 'none' : undefined }} disabled={submitting}>
                     Back

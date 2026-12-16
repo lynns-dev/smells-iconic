@@ -18,10 +18,7 @@ export default function CheckoutDiscount({ discountCode, setDiscountCode, discou
     setDiscountCode('');
     setDiscountMessage('Discount removed.');
   };
-  return <details style={{ marginTop: 8 }}>
-    <summary style={{ boxSizing: 'border-box', padding: '12px 0', minHeight: 44, cursor: 'pointer', fontFamily: T.sans, fontSize: 13, lineHeight: '20px', color: T.ink }}>
-      {appliedDiscount ? 'Use a different code' : 'Have a discount code?'}
-    </summary>
+  return <div style={{ margin: '8px 0 12px' }}>
     {appliedDiscount && <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
       <span style={{ fontSize: 13, color: T.ink }}><strong>{appliedDiscount.code}</strong> applied</span>
       <button type="button" onClick={remove} disabled={locked} aria-label={`Remove discount code ${appliedDiscount.code}`} style={{ border: 0, background: 'transparent', textDecoration: 'underline', color: T.ink, cursor: 'pointer', padding: '8px 0 8px 12px', minHeight: 44, fontSize: 13 }}>Remove</button>
@@ -35,5 +32,5 @@ export default function CheckoutDiscount({ discountCode, setDiscountCode, discou
       <button type="button" disabled={locked} onClick={apply} style={{ flexShrink: 0, height: 46, padding: '0 16px', border: `1px solid ${T.ink}`, borderRadius: 8, background: '#fff', color: T.ink, cursor: pending ? 'wait' : 'pointer', fontFamily: T.sans, fontSize: 13, fontWeight: 600 }}>{pending ? 'Checking…' : 'Apply'}</button>
     </div>
     {discountMessage && <p id={`${id}-message`} role={announceDiscount ? (failed ? 'alert' : 'status') : undefined} style={{ fontSize: 12, lineHeight: 1.5, color: failed ? '#a13d2b' : T.ink, marginTop: 8 }}>{discountMessage}</p>}
-  </details>;
+  </div>;
 }
