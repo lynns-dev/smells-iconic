@@ -23,8 +23,6 @@ function ReturnIcon() {
 
 export default function TopBanner() {
   return (
-    <>
-    <div style={styles.promo}><strong>15% off</strong> automatically at checkout</div>
     <div className="top-banner" style={styles.bar}>
       <div className="top-banner-item" style={styles.item}><ShipIcon /><span>Free Shipping Over $50</span></div>
       <div className="top-banner-item" style={styles.item}><ReturnIcon /><span>45-Day Money-Back Guarantee</span></div>
@@ -35,16 +33,10 @@ export default function TopBanner() {
         }
       `}</style>
     </div>
-    </>
   );
 }
 
 const styles = {
-  promo: {
-    background: T.blush, color: T.ink, padding: '8px 16px', textAlign: 'center',
-    fontFamily: T.sans, fontSize: 11, fontWeight: 700, letterSpacing: '0.14em',
-    textTransform: 'uppercase', lineHeight: 1.3,
-  },
   bar: {
     display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 40, alignItems: 'center',
     background: T.ink, color: T.white, padding: '9px 40px',
