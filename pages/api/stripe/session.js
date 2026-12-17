@@ -10,6 +10,7 @@ import { BABYGIRL_PERFUME_ID, BABYGIRL_PERFUME_TEST_PRICE, BABYGIRL_PRICE_TEST }
 import { getStripe } from '../../../lib/stripeServer';
 import { validateCheckout } from '../../../lib/validateCheckout';
 import { EXPRESS_COUNTRIES, walletSessionFields } from '../../../lib/stripeExpressCheckout';
+import { purchaseMatchAllowed } from '../../../lib/metaPurchaseMatch.mjs';
 import { getBrowserContext } from '../../../lib/metaCapi';
 import { stripeCheckoutEnabled, stripeKV } from '../../../lib/stripeCheckout';
 export default async function handler(req, res) {
@@ -79,7 +80,7 @@ export default async function handler(req, res) {
     const perfumeVariant = perfume?.price === BABYGIRL_PERFUME_TEST_PRICE ? 'price_59' : 'control';
     if (!perfume || experiments[BABYGIRL_PRICE_TEST] !== perfumeVariant) delete experiments[BABYGIRL_PRICE_TEST];
     const experimentAttribution = experimentTrackingExcluded ? null : snapshotExperimentAttribution(experiments, body.visitorId || body.sessionId, body.experimentDevice);
-    const pending = { offerExperiment: quote.offerExperiment || null, firstOrderMist: quote.firstOrderMist === true, merchandiseTotal: quote.merchandiseTotal, experimentTrackingExcluded, experimentAttribution, origin, amount: quote.total, items: quote.items, email: stripeCollectsDelivery ? null : body.email, shipping: stripeCollectsDelivery ? null : body.shipping, ...(express ? { express: true } : {}), ...(delivery ? { delivery: true } : {}), eventId: body.eventId, url: body.url, attribution: body.attribution, sessionId: body.sessionId, shippingProtection: Number(body.shippingProtection || 0), browser: getBrowserContext(req) };
+    const pending = { ...(!stripeCollectsDelivery && purchaseMatchAllowed(req.headers, 'smellsiconic_ads_consent') ? { purchaseMatchEligibleAt: Date.now() } : {}), offerExperiment: quote.offerExperiment || null, firstOrderMist: quote.firstOrderMist === true, merchandiseTotal: quote.merchandiseTotal, experimentTrackingExcluded, experimentAttribution, origin, amount: quote.total, items: quote.items, email: stripeCollectsDelivery ? null : body.email, shipping: stripeCollectsDelivery ? null : body.shipping, ...(express ? { express: true } : {}), ...(delivery ? { delivery: true } : {}), eventId: body.eventId, url: body.url, attribution: body.attribution, sessionId: body.sessionId, shippingProtection: Number(body.shippingProtection || 0), browser: getBrowserContext(req) };
     const stripe = getStripe();
     const create = async (recoveryAttempt) => {
       const reference = recoveryAttempt?.reference || standardReference;

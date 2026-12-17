@@ -58,6 +58,21 @@ export default function PrivacyPolicy() {
         </p>
       </PolicySection>
 
+      <PolicySection title="Meta purchase matching choices">
+        <p>
+          To help match eligible purchases to ads, we may send Meta a hashed version of the buyer’s
+          first and last name, city, state, ZIP code, and country. We do not send street addresses,
+          payment card details, or customer service messages for this purpose.
+        </p>
+        <p>
+          To opt out of these additional matching details on future purchases, email{' '}
+          <a href="mailto:hello@smellsiconic.com?subject=Meta%20purchase%20matching%20opt-out">hello@smellsiconic.com</a>{' '}
+          with the email address you use at checkout. This request is separate from unsubscribing
+          from marketing emails. We also skip these additional details when checkout receives a
+          Global Privacy Control signal.
+        </p>
+      </PolicySection>
+
       <PolicySection title="Payment processing">
         <p>
           Payments are processed by QuickBooks Payments (Intuit) and PayPal, Inc. When you check out, your payment
