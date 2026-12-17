@@ -30,7 +30,7 @@ import {
 import { useCart } from '../lib/useCart';
 import { useAllReviews } from '../lib/useReviews';
 import { tokenizeCard } from '../lib/qbPayments';
-import { fbTrack, generateEventId, refreshPixelIdentity } from '../lib/fbPixel';
+import { fbTrack, generateEventId } from '../lib/fbPixel';
 import { firstTimeToday, cartSignature } from '../lib/funnelTracking';
 import { getIdentity, rememberIdentity } from '../lib/identity';
 import { getStoredAttribution } from '../lib/attribution';
@@ -622,7 +622,6 @@ export default function CheckoutPage() {
   const handleIdentityBlur = () => {
     if (!email.trim() && !shipping.phone) return;
     rememberIdentity({ email, phone: shipping.phone });
-    refreshPixelIdentity(process.env.NEXT_PUBLIC_META_PIXEL_ID);
     saveContact();
   };
 
