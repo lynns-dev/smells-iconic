@@ -57,7 +57,9 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
     const dispose = () => {
       const old = express;
       express = undefined;
-      old?.destroy();
+      // Stripe may already have detached this iframe. Cleanup must never
+      // interrupt the fallback to card payment or escape the router cleanup.
+      try { old?.destroy(); } catch { /* Already disposed by the SDK. */ }
     };
     const settled = (shown, reason = 'load-error') => {
       if (!active()) return;
