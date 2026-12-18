@@ -1,5 +1,6 @@
 import React from 'react';
 import { useRouter } from 'next/router';
+import { trackVerifiedPurchase } from '../lib/browserPurchase';
 import { clearCheckoutProgress } from '../lib/checkoutProgress';
 import { clearFirstOrderPaymentContext } from '../lib/firstOrderMist';
 export default function StripeReturn() {
@@ -10,7 +11,10 @@ export default function StripeReturn() {
     let cancelled = false; let timer; let attempts = 0; let pending = false;
     async function check() {
       try { const response = await fetch(`/api/stripe/status?session_id=${encodeURIComponent(router.query.session_id || '')}`); const data = await response.json(); if (cancelled) return;
-        if (response.ok && data.purchase) { sessionStorage.setItem('si-purchase', JSON.stringify(data.purchase)); clearCheckoutProgress(); clearFirstOrderPaymentContext(); router.replace('/success'); return; }
+        if (response.ok && data.state === 'paid' && data.purchase) {
+          trackVerifiedPurchase(data.purchase);
+          try { sessionStorage.setItem('si-purchase', JSON.stringify(data.purchase)); } catch { /* Storage must not block a paid order. */ }
+           clearCheckoutProgress(); clearFirstOrderPaymentContext(); router.replace('/success'); return; }
         if (response.ok && data.state === 'not_paid') { setMessage('Your payment did not go through. You can return to checkout to try again.'); return; }
         if (response.ok) pending = data.state === 'pending';
         setMessage(pending ? 'Your payment is processing. Please do not pay again.' : 'We are confirming your payment. Please wait; do not pay again.');

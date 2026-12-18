@@ -4,7 +4,7 @@ import { useRouter } from 'next/router';
 import Header from '../components/Header';
 import Marquee from '../components/Marquee';
 import Footer from '../components/Footer';
-import { fbTrack } from '../lib/fbPixel';
+import { trackVerifiedPurchase } from '../lib/browserPurchase';
 import { useCart } from '../lib/useCart';
 import { T, S } from '../lib/theme';
 import { trackCart } from '../lib/cartTracking';
@@ -37,15 +37,7 @@ export default function SuccessPage() {
     trackCart('purchased', { subtotal: Number(purchase?.amount) || undefined });
     try {
       if (!purchase) throw new Error('no purchase');
-      fbTrack('Purchase', {
-        content_ids: purchase.contentIds,
-        content_type: 'product',
-        contents: purchase.contents,
-        num_items: purchase.contents?.reduce((sum, i) => sum + i.quantity, 0),
-        ...(purchase.orderId ? { order_id: purchase.orderId } : {}),
-        value: purchase.amount,
-        currency: 'USD',
-      }, purchase.eventId);
+      trackVerifiedPurchase(purchase);
     } catch {
       // malformed sessionStorage value — nothing to track
     }
