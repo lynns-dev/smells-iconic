@@ -21,6 +21,11 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
+  const newDataset = String(process.env.NEXT_PUBLIC_META_PIXEL_ID || '').trim() === '1947838263296973';
+  if (newDataset && !process.env.META_CAPI_ACCESS_TOKEN_1947838263296973) {
+    return res.status(200).json({ skipped: 'New dataset access token is not configured.' });
+  }
+
   let orders;
   try {
     orders = (await Promise.all(dateKeysForRange('7d').map((key) => getOrders(key)))).flat();
@@ -32,6 +37,7 @@ export default async function handler(req, res) {
   const cutoff = Date.now() - RESEND_WINDOW_MS;
   const pending = orders.filter((o) =>
     o.meta && !o.meta.sent
+    && (!newDataset || o.meta.datasetId === '1947838263296973')
     && (o.meta.attempts || 0) < MAX_ATTEMPTS
     && o.status === 'paid'
     && new Date(o.createdAt).getTime() > cutoff
