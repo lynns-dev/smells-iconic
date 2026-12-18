@@ -1,4 +1,5 @@
 import React from 'react';
+import { activePromo } from '../lib/promos';
 import { T } from '../lib/theme';
 
 // Thin reassurance strip above the nav on every storefront page: two
@@ -22,7 +23,16 @@ function ReturnIcon() {
 }
 
 export default function TopBanner() {
+  const [promo, setPromo] = React.useState(null);
+  React.useEffect(() => {
+    const refresh = () => setPromo(activePromo());
+    refresh();
+    const timer = setInterval(refresh, 60000);
+    return () => clearInterval(timer);
+  }, []);
   return (
+    <>
+    {promo?.code === 'JINGLE15' && <div style={styles.promo}>{promo.banner}</div>}
     <div className="top-banner" style={styles.bar}>
       <div className="top-banner-item" style={styles.item}><ShipIcon /><span>Free Shipping Over $50</span></div>
       <div className="top-banner-item" style={styles.item}><ReturnIcon /><span>45-Day Money-Back Guarantee</span></div>
@@ -33,10 +43,12 @@ export default function TopBanner() {
         }
       `}</style>
     </div>
+    </>
   );
 }
 
 const styles = {
+  promo: { background: '#b91628', color: '#fff', textAlign: 'center', padding: '8px 12px', fontSize: 12, fontWeight: 700, fontFamily: T.sans, letterSpacing: '0.08em' },
   bar: {
     display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 40, alignItems: 'center',
     background: T.ink, color: T.white, padding: '9px 40px',
