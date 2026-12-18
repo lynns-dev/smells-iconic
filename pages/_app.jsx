@@ -12,7 +12,6 @@ import { getCheckoutStage } from '../lib/checkoutStage';
 import { IDLE_LIMIT_MS } from '../lib/presence';
 
 const HEARTBEAT_MS = 10000;
-const PIXEL_ID = String(process.env.NEXT_PUBLIC_META_PIXEL_ID || '').replace(/^[\s'"]+|[\s'"]+$/g, '');
 
 // Fire-and-forget analytics pings live here (inside CartProvider, so it can
 // read cart-open state) rather than duplicated across every page.
@@ -28,12 +27,6 @@ function Tracking() {
   React.useEffect(() => {
     sessionIdRef.current = getSessionId();
   }, []);
-
-  // Meta Pixel — never on /admin, that traffic isn't customer activity.
-  React.useEffect(() => {
-    if (isAdmin || !PIXEL_ID) return;
-    loadPixel(PIXEL_ID);
-  }, [isAdmin]);
 
   // Don't compete with initial storefront rendering or express pay.
   React.useEffect(() => {
@@ -53,10 +46,16 @@ function Tracking() {
     };
   }, [router.events]);
 
+  // fbTrack initializes the pixel if needed; send one PageView per route,
+  // after the route is ready, including direct product and checkout landings.
+  const lastPixelPage = React.useRef(null);
   React.useEffect(() => {
-    if (isAdmin) return;
+    if (isAdmin) { lastPixelPage.current = null; return; }
+    if (!router.isReady || lastPixelPage.current === router.asPath) return;
+    if (!loadPixel()) return;
+    lastPixelPage.current = router.asPath;
     fbTrack('PageView');
-  }, [router.asPath, isAdmin]);
+  }, [router.asPath, router.isReady, isAdmin]);
 
   // Which ad/campaign brought this visitor in — captured on every page load
   // so a landing page deep in the site (not just "/") still gets credit.
