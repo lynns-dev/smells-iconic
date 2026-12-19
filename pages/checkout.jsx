@@ -967,7 +967,7 @@ export default function CheckoutPage() {
     </div>;
     const paymentFields = (
       <section style={paymentVisibility} aria-hidden={!showPayment} inert={showPayment ? undefined : ''} aria-labelledby="checkout-payment" data-pay-section="payment">
-        <h2 id="checkout-payment" style={stepTitle} ref={showPayment && !singlePage ? stripeStepHeadingRef : undefined} tabIndex={showPayment && !singlePage ? -1 : undefined}>Payment</h2>
+        <h2 id="checkout-payment" style={stepTitle}>Payment</h2>
         {helpAt('payment')}
         <p style={{ fontSize: 14, color: T.soft, margin: '5px 0 12px' }}>All transactions are secure and encrypted.</p>
         {!checkingMist && (skipAutomaticCoupon ? <p role="status">Preparing your order total…</p>
@@ -1017,7 +1017,7 @@ export default function CheckoutPage() {
           </>}
           {showPayment && !singlePage && <div data-pay-section="delivery" style={{ background: '#fafafa', border: '1px solid #ddd', borderRadius: 6, padding: '12px 13px', fontSize: 13 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '5px 12px' }}>
-              <h2 style={{ margin: 0, fontSize: 'inherit' }}>Contact & delivery</h2>
+              <h2 ref={stripeStepHeadingRef} tabIndex={-1} style={{ margin: 0, fontSize: 'inherit' }}>Contact & delivery</h2>
               <button type="button" disabled={submitting} onClick={() => goToStep(1)}
                 style={{ border: 0, padding: '4px 0', background: 'transparent', color: T.ink, font: 'inherit', textDecoration: 'underline', cursor: submitting ? 'default' : 'pointer' }}>
                 Back to delivery
