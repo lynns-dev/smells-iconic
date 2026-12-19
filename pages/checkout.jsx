@@ -999,9 +999,6 @@ export default function CheckoutPage() {
         <div ref={formTopRef} />
         <form onSubmit={showPayment ? submitPayment : submitDelivery} style={{ position: 'relative' }}
           aria-label={singlePage ? undefined : showPayment ? 'Payment details' : 'Contact and delivery'}>
-          {!singlePage && <p aria-live="polite" style={{ color: T.soft, fontSize: 13, fontWeight: 600, margin: '0 0 12px' }}>
-            {step === 1 ? 'Step 1 of 2 · Delivery' : 'Step 2 of 2 · Payment'}
-          </p>}
           {checkingMist ? <p data-pay-section="contact" style={{ fontSize: 13, color: T.soft }}>
             {helpAt('contact')}
             Express pay is available after we confirm your first-order price.
@@ -1010,7 +1007,9 @@ export default function CheckoutPage() {
             firstOrderMistEmail={confirmedMist ? emailForMist : undefined}
             freeShipping={shippingCost === 0} preparing={skipAutomaticCoupon} disabled={submitting || checkingDiscount} onBusy={setSubmitting}
             getContext={() => ({ eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId(), visitorId: getVisitorId() })} />}
-          {!singlePage && paymentFields}
+          {!singlePage && <p aria-live="polite" style={{ color: T.soft, fontSize: 13, fontWeight: 600, margin: '0 0 12px' }}>
+            {step === 1 ? 'Step 1 of 2 · Delivery' : 'Step 2 of 2 · Payment'}
+          </p>}
           {(singlePage || !showPayment) && deliveryFields}
           {!singlePage && !showPayment && <>
             {errorNotice}
@@ -1035,7 +1034,7 @@ export default function CheckoutPage() {
               {billingFields}
             </section>
           )}
-          {singlePage && paymentFields}
+          {paymentFields}
           {showPayment && <>
             {errorNotice}
             {!singlePage && <div className="checkout-pay-total" data-testid="checkout-pay-total" aria-live="polite" aria-atomic="true">
