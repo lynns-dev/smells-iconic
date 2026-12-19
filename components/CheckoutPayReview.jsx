@@ -1,6 +1,7 @@
 import React from 'react';
 import { checkoutArrivalWindow, countdownLabel } from '../lib/checkoutArrivalWindow.mjs';
 import { T } from '../lib/theme';
+import { thumbImages } from '../lib/products';
 
 const formatDate = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 const heading = { color: T.ink, fontFamily: T.sans, fontSize: 18, fontWeight: 700, lineHeight: '24px', margin: 0 };
@@ -49,12 +50,18 @@ export default function CheckoutPayReview({ items, total, provisional, arrivalEl
       <Arrival eligible={arrivalEligible} fallback={deliveryFallback} />
       <h2 style={heading}>Items in your order</h2>
       <ul style={{ display: 'grid', gap: 8, listStyle: 'none', padding: 0, margin: '8px 0 12px', color: T.ink }}>
-        {items.map(({ id, name, size, quantity }) => (
-          <li key={id} style={{ display: 'flex', gap: 12, justifyContent: 'space-between', fontSize: 14, lineHeight: 1.4 }}>
-            <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{name}{size && <small style={{ display: 'block', color: T.soft }}>{size}</small>}</span>
-            <span style={{ flexShrink: 0 }}>Qty {quantity}</span>
-          </li>
-        ))}
+        {items.map(item => {
+          const { id, name, size, quantity } = item;
+          const thumbnail = thumbImages(item)?.[0];
+          return (
+            <li key={id} style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 14, lineHeight: 1.4 }}>
+              {thumbnail && <img src={thumbnail} alt="" width={44} height={44} decoding="async"
+                style={{ flexShrink: 0, display: 'block', objectFit: 'contain', borderRadius: 4, background: '#f4efec' }} />}
+              <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{name}{size && <small style={{ display: 'block', color: T.soft }}>{size}</small>}</span>
+              <span style={{ flexShrink: 0 }}>Qty {quantity}</span>
+            </li>
+          );
+        })}
       </ul>
       <div aria-live="polite" aria-atomic="true" data-testid="checkout-pay-total"
         style={{ ...heading, display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '4px 12px', borderTop: `1px solid ${T.line}`, paddingTop: 12 }}>
