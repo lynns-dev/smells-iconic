@@ -41,11 +41,15 @@ export default async function handler(req, res) {
     }
     if (express && process.env.STRIPE_EXPRESS_EARLY_ENABLED === 'false') return res.status(503).json({ error: 'Express checkout is not available.' });
     const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
-    const rateKey = `stripe:rate:${express ? 'express:' : delivery ? 'delivery:' : ''}${crypto.createHash('sha256').update(ip).digest('hex')}:${Math.floor(Date.now() / 3600000)}`;
+    const now = Date.now();
+    const rateKey = `stripe:rate:${express ? 'express:' : delivery ? 'delivery:' : ''}${crypto.createHash('sha256').update(ip).digest('hex')}:${Math.floor(now / 3600000)}`;
     const rateStart = performance.now();
     const count = await stripeKV(['INCR', rateKey]);
     if (count === 1) await stripeKV(['EXPIRE', rateKey, 3600]);
-    if (count > 20) return res.status(429).json({ error: 'Too many checkout attempts. Please wait before trying again.' });
+    if (count > 20) {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((3600000 - (now % 3600000)) / 1000))));
+      return res.status(429).json({ error: 'Payment is temporarily unavailable. Your bag is saved.' });
+    }
     const quoteStart = performance.now();
     let quote, walletFields, recoveryOffer;
     const offerEmail = checkoutEmail(body.firstOrderMistEmail);
