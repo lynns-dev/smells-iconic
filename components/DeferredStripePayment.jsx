@@ -7,7 +7,8 @@ import { getVisitorId } from '../lib/session';
 import { T } from '../lib/theme';
 import { firstOrderStripeTotalMatches, walletShipping } from '../lib/stripeExpressCheckout';
 
-const CARD_STARTUP_TIMEOUT_MS = 8_000;
+const CARD_STARTUP_TIMEOUT_MS = 15_000;
+const STARTUP_FALLBACK = 'Payment is temporarily unavailable. Your bag is saved.';
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const cartKey = p => JSON.stringify([Math.round(p.amount * 100), p.items, p.discountCode, p.freeShipping, p.firstOrderMistEmail]);
 const stripeAddress = (a = {}) => ({
@@ -25,7 +26,8 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
   const control = React.useRef(null);
   const confirming = React.useRef(false);
   const [retry, setRetry] = React.useState(0);
-  const [failed, setFailed] = React.useState('');
+  const [failed, setFailed] = React.useState(null);
+  const retriedAfterLimit = React.useRef(null);
   const [entry, setEntry] = React.useState(null);
   const [connected, setConnected] = React.useState(null);
   const payload = getPayload();
@@ -40,7 +42,7 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
     let startupFailed = false;
     let elementReady = false;
     let usable = false;
-    let payment, deadline;
+    let payment, deadline, cooldownTimer;
     const request = new AbortController();
     const active = () => !closed && !startupFailed && latest.current.key === key;
     const dispose = () => {
@@ -56,9 +58,9 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
     latest.current.onComplete(false);
     latest.current.onStartupError(false);
     setEntry(null);
-    setFailed('');
+    setFailed(null);
     setConnected(null);
-    const fail = message => {
+    const fail = (message, waitSeconds = 0) => {
       if (!active() || (usable && confirming.current)) return;
       startupFailed = true;
       clearTimeout(deadline);
@@ -71,7 +73,18 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
       validateRef.current = null;
       latest.current.onComplete(false);
       latest.current.onStartupError(true);
-      setFailed(message);
+      setFailed({ message, coolingDown: waitSeconds > 0 });
+      if (waitSeconds) {
+        cooldownTimer = setTimeout(() => {
+          if (closed || latest.current.key !== key) return;
+          if (retriedAfterLimit.current !== key) {
+            retriedAfterLimit.current = key;
+            setRetry(n => n + 1);
+          } else {
+            setFailed({ message, coolingDown: false });
+          }
+        }, waitSeconds * 1000);
+      }
     };
     const revealWhenReady = () => {
       if (!active() || usable || !elementReady || !myControl.actions || !submitRef.current) return;
@@ -92,9 +105,18 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
           experimentDevice: window.matchMedia('(max-width: 760px)').matches ? 'mobile' : 'desktop' }),
       })]);
       if (!active()) return;
+      if (response.status === 429) {
+        const seconds = Number(response.headers.get('Retry-After')) || 60;
+        fail(STARTUP_FALLBACK, Math.min(3600, Math.max(1, seconds)));
+        return;
+      }
       const data = await response.json();
       if (!active()) return;
-      if (!response.ok || !data.clientSecret || !data.deliveryReference || !data.sessionId) throw new Error(data.error || 'Could not connect payment fields.');
+      if (!response.ok || !data.clientSecret || !data.deliveryReference || !data.sessionId) {
+        // Only price/eligibility messages are useful to shoppers during setup.
+        fail([400, 409].includes(response.status) && data.error ? data.error : STARTUP_FALLBACK);
+        return;
+      }
       const sdk = Stripe(publicKey).initCheckoutElementsSdk({
         clientSecret: data.clientSecret,
         elementsOptions: {
@@ -130,7 +152,7 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
         if (event.value?.type) myControl.paymentMethod = event.value.type;
         latest.current.onComplete(event.complete === true);
       });
-      payment.on('loaderror', e => fail(e.error?.message || 'Payment fields could not connect. Please retry.'));
+      payment.on('loaderror', () => fail(STARTUP_FALLBACK));
       payment.on('ready', () => {
         if (!active()) return;
         elementReady = true;
@@ -211,11 +233,12 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
       revealWhenReady();
     }
     // Card initialization never waits for express wallets, even on Delivery.
-    deadline = setTimeout(() => fail('Payment is taking longer than expected. Please retry.'), CARD_STARTUP_TIMEOUT_MS);
-    open().catch(e => fail(e.message || 'Could not connect payment fields.'));
+    deadline = setTimeout(() => fail(STARTUP_FALLBACK), CARD_STARTUP_TIMEOUT_MS);
+    open().catch(() => fail(STARTUP_FALLBACK));
     return () => {
       closed = true;
       clearTimeout(deadline);
+      clearTimeout(cooldownTimer);
       request.abort();
       dispose();
       submitRef.current = null;
@@ -248,8 +271,9 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
     <div ref={mount} inert={visible ? undefined : ''} aria-hidden={!visible}
       style={visible ? { minHeight: 108 } : { minHeight: 108, opacity: 0, position: 'absolute', left: 13, right: 13, pointerEvents: 'none' }} />
     {!visible && (failed ? <>
-      <p role="alert" style={{ margin: '0 0 10px' }}>{failed}</p>
-      <button type="button" onClick={() => { onError(''); setRetry(n => n + 1); }} disabled={disabled}>Retry payment fields</button>
+      <p role="status" style={{ margin: failed.coolingDown ? 0 : '0 0 10px' }}>{failed.message}</p>
+      {!failed.coolingDown && <button type="button" onClick={() => { onError(''); setRetry(n => n + 1); }} disabled={disabled}
+        style={{ border: '1px solid #aaa', borderRadius: 6, background: '#fff', color: T.ink, padding: '8px 12px', font: 'inherit', cursor: disabled ? 'default' : 'pointer' }}>Try again</button>}
     </> : <p role="status" style={{ minHeight: 108, boxSizing: 'border-box', margin: 0 }}>Loading secure payment options…</p>)}
   </div>;
 }
