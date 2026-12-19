@@ -1017,7 +1017,7 @@ export default function CheckoutPage() {
           </>}
           {showPayment && !singlePage && <div data-pay-section="delivery" style={{ background: '#fafafa', border: '1px solid #ddd', borderRadius: 6, padding: 16, fontSize: 13, lineHeight: 1.5 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px 12px', marginBottom: 8 }}>
-              <h2 ref={stripeStepHeadingRef} tabIndex={-1} style={stepTitle}>Contact & delivery</h2>
+              <h2 ref={stripeStepHeadingRef} tabIndex={-1} style={stepTitle}>Delivering to</h2>
               <button type="button" disabled={submitting} onClick={() => goToStep(1)}
                 style={{ border: 0, padding: '4px 0', background: 'transparent', color: T.ink, font: 'inherit', textDecoration: 'underline', cursor: submitting ? 'default' : 'pointer' }}>
                 Back to delivery
