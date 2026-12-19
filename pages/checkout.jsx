@@ -997,7 +997,7 @@ export default function CheckoutPage() {
         submitPayment({ preventDefault() {}, currentTarget: e.currentTarget.form });
       }}
       style={{ ...continueStyle, opacity: submitting || !paymentReady ? 0.6 : 1 }}>
-      {submitting ? 'Processing…' : 'Pay now'}
+      {submitting ? 'Processing…' : 'Place your order'}
     </button>;
     return (
       <OnePageCheckout total={grandTotal}
@@ -1316,7 +1316,7 @@ export default function CheckoutPage() {
                     disabled={submitting || (STRIPE_ONLY ? !stripeReady : (SQUARE_ENABLED && !squareReady))}
                     style={{ ...bigButton, flex: 1, opacity: submitting || (STRIPE_ONLY ? !stripeReady : (SQUARE_ENABLED && !squareReady)) ? 0.6 : 1 }}
                   >
-                    {submitting ? 'Processing…' : 'Pay now'}
+                    {submitting ? 'Processing…' : 'Place your order'}
                   </button>
                 </div>
 
