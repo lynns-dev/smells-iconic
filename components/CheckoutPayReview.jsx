@@ -30,12 +30,12 @@ function Arrival({ eligible, fallback }) {
   if (!eligible && !fallback) return null;
   return (
     <div style={{ marginBottom: 12 }}>
-      <h2 style={heading}>Estimated delivery</h2>
-      <p data-testid="pay-delivery-window" style={{ ...heading, marginTop: 4 }}>
+      <p style={{ color: T.ink, fontSize: 14, fontWeight: 600, lineHeight: 1.4, margin: 0 }}>Arrival by</p>
+      <h2 data-testid="pay-delivery-window" style={{ ...heading, marginTop: 2 }}>
         {windowDates
           ? `${formatDate.format(windowDates.first)} to ${formatDate.format(windowDates.last)}`
           : eligible ? '4–7 days from processing' : fallback}
-      </p>
+      </h2>
       {windowDates && <p data-testid="pay-delivery-countdown" style={{ color: T.ink, fontSize: 14, lineHeight: 1.5, margin: '4px 0 0' }}>
         If you order in {countdownLabel(windowDates.cutoff.getTime() - now.getTime())}
       </p>}
@@ -48,8 +48,7 @@ export default function CheckoutPayReview({ items, total, provisional, arrivalEl
     <section aria-label="Delivery and order review" data-testid="checkout-pay-review"
       style={{ padding: 16, border: `1px solid ${T.line}`, borderRadius: 6, margin: '16px 0 12px', color: T.ink, background: '#fafafa' }}>
       <Arrival eligible={arrivalEligible} fallback={deliveryFallback} />
-      <h2 style={heading}>Items in your order</h2>
-      <ul style={{ display: 'grid', gap: 8, listStyle: 'none', padding: 0, margin: '8px 0 12px', color: T.ink }}>
+      <ul role="list" aria-label="Items in your order" style={{ display: 'grid', gap: 8, listStyle: 'none', padding: 0, margin: '0 0 12px', color: T.ink }}>
         {items.map(item => {
           const { id, name, size, quantity } = item;
           const thumbnail = thumbImages(item)?.[0];
