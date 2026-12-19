@@ -288,11 +288,6 @@ function ReviewsCarousel({ reviews }) {
 }
 
 export default function CheckoutPage() {
-  const walletBoot = React.useMemo(() => {
-    let settle;
-    const mounted = new Promise(resolve => { settle = resolve; });
-    return { mounted, settle };
-  }, []);
   const router = useRouter();
   const { cart, total, hydrated, clear, remove, setQty, appliedDiscount, applyDiscount, clearDiscount: clearCartDiscount, clearAutomaticDiscount, canApplyDiscount, codeDiscountAmount, discountedTotal } = useCart();
 
@@ -399,6 +394,10 @@ export default function CheckoutPage() {
   const discountRequest = React.useRef(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [stripeReady, setStripeReady] = React.useState(false);
+  const [paymentComplete, setPaymentComplete] = React.useState(false);
+  const [stripeStartupError, setStripeStartupError] = React.useState(false);
+  const [payHelp, setPayHelp] = React.useState(null);
+  const validatePaymentRef = React.useRef(null);
   const stripeSubmitRef = React.useRef(null);
   const [error, setError] = React.useState('');
   // Clear any legacy automatic coupon without touching a shopper-entered code.
@@ -874,7 +873,14 @@ export default function CheckoutPage() {
     const section = { marginTop: 24 };
     const oneLabel = { fontSize: 14, margin: '16px 0 8px', fontWeight: 600, color: T.ink };
     const separateBillingReady = addressComplete(billing) && Boolean(billing.name.trim());
-    const paymentReady = stripeDetailsReady && stripeReady && !checkingMist && !checkingDiscount && !skipAutomaticCoupon && (sameBilling || separateBillingReady);
+    const paymentBlock = checkingMist ? { target: 'contact', message: 'Confirm your first-order price or choose Pay regular price instead.' }
+      : checkingDiscount || skipAutomaticCoupon ? { target: 'pay', message: 'Checking your order total. Please wait a moment.' }
+      : !stripeDetailsReady ? { target: 'delivery', message: 'Complete your email and delivery address before paying.' }
+      : !sameBilling && !separateBillingReady ? { target: 'billing', message: 'Complete the billing address or use your shipping address.' }
+      : !stripeReady ? { target: 'payment', message: stripeStartupError ? 'Payment fields didn’t load. Use Retry payment fields.' : 'Secure payment is connecting. Give it a moment.' }
+      : !paymentComplete ? { target: 'payment', message: 'Complete the payment details below to continue.' }
+      : null;
+    const paymentReady = !paymentBlock;
     const showPayment = singlePage || step === 2;
     const continueStyle = { ...bigButton, height: 54, borderRadius: 6, marginTop: 22 };
     // Preserve Stripe's original startup and measurable host on either step.
@@ -887,14 +893,32 @@ export default function CheckoutPage() {
     };
     const submitPayment = (event) => {
       event.preventDefault();
-      if (showPayment && paymentReady && !submitting && !discountRequest.current) return handleStepSubmit(event);
+      if (!showPayment || submitting) return;
+      if (!paymentBlock && !discountRequest.current && stripeSubmitRef.current) {
+        setPayHelp(null);
+        return handleStepSubmit(event);
+      }
+      const block = paymentBlock || { target: 'pay', message: 'Secure payment is connecting. Give it a moment.' };
+      setPayHelp(block.target);
+      const form = event.currentTarget;
+      requestAnimationFrame(() => {
+        const section = form.querySelector(`[data-pay-section="${block.target}"]`);
+        section?.scrollIntoView({ block: 'nearest' });
+        const invalid = section?.querySelector('input:invalid, select:invalid');
+        if (invalid) invalid.reportValidity();
+        else if (block.target === 'payment' && stripeReady && !paymentComplete) void validatePaymentRef.current?.();
+        else section?.querySelector('button:not(:disabled), input, select')?.focus({ preventScroll: true });
+      });
     };
+    const helpAt = target => payHelp === target && paymentBlock?.target === target
+      ? <p id="checkout-pay-help" role="alert" style={{ ...errorText, margin: '8px 0' }}>{paymentBlock.message}</p> : null;
     const errorNotice = error && <p role="alert" ref={errorRef} style={errorText}>{error}</p>;
     const deliveryFields = <>
-      <section aria-labelledby="checkout-contact">
+      <section aria-labelledby="checkout-contact" data-pay-section="delivery">
         <h1 id="checkout-contact" style={stepTitle} ref={singlePage ? undefined : stripeStepHeadingRef} tabIndex={singlePage ? undefined : -1}>Contact</h1>
         <input type="email" placeholder="Email" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)}
           onBlur={handleIdentityBlur} style={{ ...oneInput, marginTop: 12 }} autoComplete="email" required />
+        {helpAt('delivery')}
         {(requestedMist || skipMistOffer) && (
           <div style={{ fontSize: 13, color: T.soft, marginTop: 8 }} aria-live="polite">
             {confirmedMist ? 'First-order offer applied: Daddy for $14.'
@@ -931,7 +955,8 @@ export default function CheckoutPage() {
         {shippingAddressError && shipping.zip.length >= 5 && shipping.state && <p role="alert">{shippingAddressError}</p>}
       </section>
     </>;
-    const billingFields = <>
+    const billingFields = <div data-pay-section="billing">
+      {helpAt('billing')}
       <label style={{ ...checkboxLabel, marginTop: 0 }}>
         <input type="checkbox" checked={sameBilling} onChange={(e) => setSameBilling(e.target.checked)} />
         Use shipping address as billing address
@@ -939,13 +964,14 @@ export default function CheckoutPage() {
       {!sameBilling && <div style={{ marginTop: 12 }}>
         <AddressFields value={billing} onChange={setBilling} idPrefix="bill" inputStyle={oneInput} simplified allowPuertoRico />
       </div>}
-    </>;
+    </div>;
     const paymentFields = (
-      <section style={paymentVisibility} aria-hidden={!showPayment} inert={showPayment ? undefined : ''} aria-labelledby="checkout-payment">
-        <h2 id="checkout-payment" style={stepTitle}>Payment</h2>
+      <section style={paymentVisibility} aria-hidden={!showPayment} inert={showPayment ? undefined : ''} aria-labelledby="checkout-payment" data-pay-section="payment">
+        <h2 id="checkout-payment" style={stepTitle} ref={showPayment && !singlePage ? stripeStepHeadingRef : undefined} tabIndex={showPayment && !singlePage ? -1 : undefined}>Payment</h2>
+        {helpAt('payment')}
         <p style={{ fontSize: 14, color: T.soft, margin: '5px 0 12px' }}>All transactions are secure and encrypted.</p>
         {!checkingMist && (skipAutomaticCoupon ? <p role="status">Preparing your order total…</p>
-          : <DeferredStripePayment walletMounted={walletBoot.mounted} startImmediately={showPayment}
+          : <DeferredStripePayment validateRef={validatePaymentRef} onComplete={setPaymentComplete} onStartupError={setStripeStartupError}
           submitRef={stripeSubmitRef} onReady={setStripeReady} onBusy={setSubmitting} disabled={submitting} onError={setError}
           getBillingAddress={() => sameBilling ? shipping : separateBillingReady ? billing : null}
           getPayload={() => ({ amount: grandTotal, items: pricedCart, email, shipping, firstOrderMistEmail: confirmedMist ? emailForMist : undefined,
@@ -957,7 +983,13 @@ export default function CheckoutPage() {
         </>}
       </section>
     );
-    const payButton = <button type="submit" disabled={submitting || !paymentReady}
+    const payButton = <button type="submit" disabled={submitting} aria-disabled={!paymentReady || undefined}
+      aria-describedby={payHelp && paymentBlock ? 'checkout-pay-help' : undefined}
+      onClick={e => {
+        if (paymentReady) return;
+        e.preventDefault();
+        submitPayment({ preventDefault() {}, currentTarget: e.currentTarget.form });
+      }}
       style={{ ...continueStyle, opacity: submitting || !paymentReady ? 0.6 : 1 }}>
       {submitting ? 'Processing…' : 'Pay now'}
     </button>;
@@ -967,30 +999,32 @@ export default function CheckoutPage() {
         <div ref={formTopRef} />
         <form onSubmit={showPayment ? submitPayment : submitDelivery} style={{ position: 'relative' }}
           aria-label={singlePage ? undefined : showPayment ? 'Payment details' : 'Contact and delivery'}>
-          {/* Keep Stripe first in the same form across both steps. */}
-          {checkingMist ? <p style={{ fontSize: 13, color: T.soft }}>
+          {!singlePage && <p aria-live="polite" style={{ color: T.soft, fontSize: 13, fontWeight: 600, margin: '0 0 12px' }}>
+            {step === 1 ? 'Step 1 of 2 · Delivery' : 'Step 2 of 2 · Payment'}
+          </p>}
+          {!singlePage && paymentFields}
+          {checkingMist ? <p data-pay-section="contact" style={{ fontSize: 13, color: T.soft }}>
+            {helpAt('contact')}
             Express pay is available after we confirm your first-order price.
             <button type="button" onClick={() => setSkipMistOffer(true)} style={{ marginLeft: 8 }}>Pay regular price instead</button>
           </p> : <ExpressStripeCheckout amount={grandTotal} items={pricedCart} discountCode={appliedDiscount?.code || ''}
             firstOrderMistEmail={confirmedMist ? emailForMist : undefined}
-            freeShipping={shippingCost === 0} preparing={skipAutomaticCoupon} disabled={submitting || checkingDiscount} onBusy={setSubmitting} onSettled={walletBoot.settle}
+            freeShipping={shippingCost === 0} preparing={skipAutomaticCoupon} disabled={submitting || checkingDiscount} onBusy={setSubmitting}
             getContext={() => ({ eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId(), visitorId: getVisitorId() })} />}
-          {!singlePage && <p aria-live="polite" style={{ color: T.soft, fontSize: 13, fontWeight: 600, margin: '0 0 12px' }}>
-            {step === 1 ? 'Step 1 of 2 · Delivery' : 'Step 2 of 2 · Payment'}
-          </p>}
           {(singlePage || !showPayment) && deliveryFields}
           {!singlePage && !showPayment && <>
             {errorNotice}
             <button type="submit" disabled={submitting || checkingMist} style={{ ...continueStyle, opacity: submitting || checkingMist ? 0.6 : 1 }}>Continue to payment</button>
           </>}
-          {showPayment && !singlePage && <div style={{ background: '#fafafa', border: '1px solid #ddd', borderRadius: 6, padding: '12px 13px', fontSize: 13 }}>
+          {showPayment && !singlePage && <div data-pay-section="delivery" style={{ background: '#fafafa', border: '1px solid #ddd', borderRadius: 6, padding: '12px 13px', fontSize: 13 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '5px 12px' }}>
-              <h2 ref={stripeStepHeadingRef} tabIndex={-1} style={{ margin: 0, fontSize: 'inherit' }}>Contact & delivery</h2>
+              <h2 style={{ margin: 0, fontSize: 'inherit' }}>Contact & delivery</h2>
               <button type="button" disabled={submitting} onClick={() => goToStep(1)}
                 style={{ border: 0, padding: '4px 0', background: 'transparent', color: T.ink, font: 'inherit', textDecoration: 'underline', cursor: submitting ? 'default' : 'pointer' }}>
                 Back to delivery
               </button>
             </div>
+            {helpAt('delivery')}
             {shipping.name?.trim() && <div style={{ overflowWrap: 'anywhere' }}>{shipping.name.trim()}</div>}
             <div style={{ overflowWrap: 'anywhere' }}>{email.trim()}</div>
             <div style={{ overflowWrap: 'anywhere' }}>{[shipping.address, shipping.apt, shipping.city, `${shipping.state} ${shipping.zip}`].filter(Boolean).join(', ')}</div>
@@ -1001,7 +1035,7 @@ export default function CheckoutPage() {
               {billingFields}
             </section>
           )}
-          {paymentFields}
+          {singlePage && paymentFields}
           {showPayment && <>
             {errorNotice}
             {!singlePage && <div className="checkout-pay-total" data-testid="checkout-pay-total" aria-live="polite" aria-atomic="true">
@@ -1009,7 +1043,10 @@ export default function CheckoutPage() {
               <strong>${grandTotal.toFixed(2)}</strong>
             </div>}
             <CheckoutDiscount {...discountProps} />
-            {payButton}
+            <div data-pay-section="pay">
+              {helpAt('pay')}
+              {payButton}
+            </div>
           </>}
         </form>
       </OnePageCheckout>
