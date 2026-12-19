@@ -967,7 +967,7 @@ export default function CheckoutPage() {
     </div>;
     const paymentFields = (
       <section style={paymentVisibility} aria-hidden={!showPayment} inert={showPayment ? undefined : ''} aria-labelledby="checkout-payment" data-pay-section="payment">
-        <h2 id="checkout-payment" style={stepTitle} ref={showPayment && !singlePage ? stripeStepHeadingRef : undefined} tabIndex={showPayment && !singlePage ? -1 : undefined}>Payment</h2>
+        <h2 id="checkout-payment" style={stepTitle}>Payment</h2>
         {helpAt('payment')}
         <p style={{ fontSize: 14, color: T.soft, margin: '5px 0 12px' }}>All transactions are secure and encrypted.</p>
         {!checkingMist && (skipAutomaticCoupon ? <p role="status">Preparing your order total…</p>
@@ -999,9 +999,6 @@ export default function CheckoutPage() {
         <div ref={formTopRef} />
         <form onSubmit={showPayment ? submitPayment : submitDelivery} style={{ position: 'relative' }}
           aria-label={singlePage ? undefined : showPayment ? 'Payment details' : 'Contact and delivery'}>
-          {!singlePage && <p aria-live="polite" style={{ color: T.soft, fontSize: 13, fontWeight: 600, margin: '0 0 12px' }}>
-            {step === 1 ? 'Step 1 of 2 · Delivery' : 'Step 2 of 2 · Payment'}
-          </p>}
           {checkingMist ? <p data-pay-section="contact" style={{ fontSize: 13, color: T.soft }}>
             {helpAt('contact')}
             Express pay is available after we confirm your first-order price.
@@ -1010,7 +1007,9 @@ export default function CheckoutPage() {
             firstOrderMistEmail={confirmedMist ? emailForMist : undefined}
             freeShipping={shippingCost === 0} preparing={skipAutomaticCoupon} disabled={submitting || checkingDiscount} onBusy={setSubmitting}
             getContext={() => ({ eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId(), visitorId: getVisitorId() })} />}
-          {!singlePage && paymentFields}
+          {!singlePage && <p aria-live="polite" style={{ color: T.soft, fontSize: 13, fontWeight: 600, margin: '0 0 12px' }}>
+            {step === 1 ? 'Step 1 of 2 · Delivery' : 'Step 2 of 2 · Payment'}
+          </p>}
           {(singlePage || !showPayment) && deliveryFields}
           {!singlePage && !showPayment && <>
             {errorNotice}
@@ -1018,7 +1017,7 @@ export default function CheckoutPage() {
           </>}
           {showPayment && !singlePage && <div data-pay-section="delivery" style={{ background: '#fafafa', border: '1px solid #ddd', borderRadius: 6, padding: '12px 13px', fontSize: 13 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '5px 12px' }}>
-              <h2 style={{ margin: 0, fontSize: 'inherit' }}>Contact & delivery</h2>
+              <h2 ref={stripeStepHeadingRef} tabIndex={-1} style={{ margin: 0, fontSize: 'inherit' }}>Contact & delivery</h2>
               <button type="button" disabled={submitting} onClick={() => goToStep(1)}
                 style={{ border: 0, padding: '4px 0', background: 'transparent', color: T.ink, font: 'inherit', textDecoration: 'underline', cursor: submitting ? 'default' : 'pointer' }}>
                 Back to delivery
@@ -1035,7 +1034,7 @@ export default function CheckoutPage() {
               {billingFields}
             </section>
           )}
-          {singlePage && paymentFields}
+          {paymentFields}
           {showPayment && <>
             {errorNotice}
             {!singlePage && <div className="checkout-pay-total" data-testid="checkout-pay-total" aria-live="polite" aria-atomic="true">
