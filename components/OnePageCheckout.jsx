@@ -50,13 +50,13 @@ export default function OnePageCheckout({ summary, total, savingsLabel, children
         .one-checkout-wordmark { font-family: ${T.display}; font-size: 26px; color: ${T.ink}; }
         .one-checkout-header :global(.one-checkout-bag) { color: inherit; display: flex; padding: 8px; }
         .one-checkout-grid { min-height: calc(100vh - 82px); display: grid; grid-template-columns: 1.12fr 1fr; grid-template-areas: "form summary"; }
-        .one-checkout-form { grid-area: form; min-width: 0; box-sizing: border-box; justify-self: end; width: min(100%, 620px); padding: 36px clamp(24px, 4vw, 46px) 38px; }
-        .one-checkout-summary { grid-area: summary; min-width: 0; box-sizing: border-box; background: #f5f5f5; border-left: 1px solid var(--checkout-line); padding: 36px clamp(24px, 4vw, 46px) 38px; }
-        .one-checkout-summary-items { max-width: 460px; position: sticky; top: 28px; }
+        .one-checkout-form { grid-area: form; min-width: 0; box-sizing: border-box; justify-self: end; width: min(100%, 620px); padding: 32px clamp(24px, 4vw, 48px); }
+        .one-checkout-summary { grid-area: summary; min-width: 0; box-sizing: border-box; background: #f5f5f5; border-left: 1px solid var(--checkout-line); padding: 32px clamp(24px, 4vw, 48px); }
+        .one-checkout-summary-items { max-width: 460px; position: sticky; top: 24px; }
         .one-checkout-summary-items > :global(div) { border: 0 !important; background: transparent !important; padding: 0 !important; }
         .one-checkout-summary-toggle, .one-checkout-mobile-savings { display: none; }
         .one-checkout-form :global(.checkout-pay-total) { display: none; }
-        .one-checkout-policies { display: flex; gap: 12px 18px; flex-wrap: wrap; border-top: 1px solid var(--checkout-line); margin-top: 28px; padding-top: 20px; font-size: 12px; }
+        .one-checkout-policies { display: flex; gap: 12px 16px; flex-wrap: wrap; border-top: 1px solid var(--checkout-line); margin-top: 24px; padding-top: 16px; font-size: 12px; }
         .one-checkout-policies :global(a) { text-decoration: underline; color: inherit; }
         .one-checkout-form :global(.row-2) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
         .one-checkout-form :global(.row-3) { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
@@ -65,17 +65,17 @@ export default function OnePageCheckout({ summary, total, savingsLabel, children
           .one-checkout-header { height: 65px; padding: 0 19px; }
           .one-checkout-wordmark { font-size: 18px; }
           .one-checkout-grid { min-height: 0; grid-template-columns: minmax(0,1fr); grid-template-areas: "summary" "form"; }
-          .one-checkout-form { width: 100%; padding: 22px 16px 32px; }
+          .one-checkout-form { width: 100%; padding: 24px 16px 32px; }
           .one-checkout-form :global(.checkout-pay-total) {
             display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
-            margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--checkout-line);
+            margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--checkout-line);
             font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums;
           }
           .one-checkout-form :global(.checkout-pay-total strong) { font-size: 20px; white-space: nowrap; }
           .one-checkout-summary { border-left: 0; border-bottom: 1px solid var(--checkout-line); padding: 0; }
-          .one-checkout-summary-toggle { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 15px 16px; min-height: 48px; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+          .one-checkout-summary-toggle { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px; min-height: 48px; border: 0; background: transparent; color: inherit; text-align: left; font-family: ${T.sans}; font-size: 18px; font-weight: 700; line-height: 24px; cursor: pointer; }
           .one-checkout-mobile-savings { display: block; margin: -3px 16px 12px; font-size: 12px; line-height: 1.35; }
-          .one-checkout-summary-items { display: none; position: static; padding: 0 16px 18px; max-width: none; }
+          .one-checkout-summary-items { display: none; position: static; padding: 0 16px 24px; max-width: none; }
           .one-checkout-summary-items.expanded { display: block; }
         }
       `}</style>
