@@ -1002,7 +1002,6 @@ export default function CheckoutPage() {
           {!singlePage && <p aria-live="polite" style={{ color: T.soft, fontSize: 13, fontWeight: 600, margin: '0 0 12px' }}>
             {step === 1 ? 'Step 1 of 2 · Delivery' : 'Step 2 of 2 · Payment'}
           </p>}
-          {!singlePage && paymentFields}
           {checkingMist ? <p data-pay-section="contact" style={{ fontSize: 13, color: T.soft }}>
             {helpAt('contact')}
             Express pay is available after we confirm your first-order price.
@@ -1011,6 +1010,7 @@ export default function CheckoutPage() {
             firstOrderMistEmail={confirmedMist ? emailForMist : undefined}
             freeShipping={shippingCost === 0} preparing={skipAutomaticCoupon} disabled={submitting || checkingDiscount} onBusy={setSubmitting}
             getContext={() => ({ eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId(), visitorId: getVisitorId() })} />}
+          {!singlePage && paymentFields}
           {(singlePage || !showPayment) && deliveryFields}
           {!singlePage && !showPayment && <>
             {errorNotice}
