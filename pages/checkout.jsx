@@ -1,5 +1,6 @@
 import { isRecoveryCode } from '../lib/checkoutRecoveryCode';
 import OnePageCheckout from '../components/OnePageCheckout';
+import CheckoutPayReview from '../components/CheckoutPayReview';
 import { isPuertoRicoAddress, puertoRicoShippingAddressError } from '../lib/puertoRicoShipping';
 import { setCheckoutStep } from '../lib/checkoutStage';
 import StripeCheckoutButton from '../components/StripeCheckoutButton';
@@ -503,6 +504,11 @@ export default function CheckoutPage() {
   const puertoRico = isPuertoRicoAddress(shipping);
   const shippingAddressError = puertoRicoShippingAddressError(shipping);
   const deliveryEstimate = shippingAddressError ? null : checkoutDeliveryEstimate(shipping);
+  const arrivalEligible = Boolean(addressEntered && deliveryEstimate && !deliveryEstimate.offshore
+    && cart.length && cart.every(item => !item.archived && !item.preorder && !item.backorder && !item.soldOut));
+  const shippingDisplayEstimate = arrivalEligible
+    ? { ...deliveryEstimate, short: '4–7 days from processing' }
+    : deliveryEstimate;
   const stripeDetailsReady = !shippingAddressError && addressEntered && EMAIL_RE.test(email.trim()) && Boolean(shipping.name.trim());
   // Use the same pre-discount subtotal as the server quote.
   const pricedCart = confirmedMist ? cart.map(item => item.id === ADDON_ID
@@ -864,7 +870,7 @@ export default function CheckoutPage() {
 
   if (!hydrated || cart.length === 0) return null;
 
-  const totalsProps = { subtotal, discountTotal, codeDiscountAmount, appliedDiscount, shippingCost, addressEntered, grandTotal };
+  const totalsProps = { subtotal, discountTotal, codeDiscountAmount, appliedDiscount, shippingCost, addressEntered, grandTotal, shippingEstimate: shippingDisplayEstimate };
   const discountProps = { discountCode, setDiscountCode: editDiscountCode, discountMessage, setDiscountMessage, appliedDiscount, clearDiscount, handleApplyDiscount, canApplyDiscount, checkingDiscount, discountDisabled: submitting };
   const otherWaysReady = appleAvailable || googleAvailable;
 
@@ -995,7 +1001,7 @@ export default function CheckoutPage() {
     </button>;
     return (
       <OnePageCheckout total={grandTotal}
-        summary={<OrderSummaryPanel cart={pricedCart} setQty={setQty} {...totalsProps} {...discountProps} announceDiscount={!showPayment} codeDiscountAmount={checkoutCodeSavings} shippingEstimate={deliveryEstimate} />}>
+        summary={<OrderSummaryPanel cart={pricedCart} setQty={setQty} {...totalsProps} {...discountProps} announceDiscount={!showPayment} codeDiscountAmount={checkoutCodeSavings} shippingEstimate={shippingDisplayEstimate} />}>
         <div ref={formTopRef} />
         <form onSubmit={showPayment ? submitPayment : submitDelivery} style={{ position: 'relative' }}
           aria-label={singlePage ? undefined : showPayment ? 'Payment details' : 'Contact and delivery'}>
@@ -1037,13 +1043,11 @@ export default function CheckoutPage() {
           {paymentFields}
           {showPayment && <>
             {errorNotice}
-            {!singlePage && <div className="checkout-pay-total" data-testid="checkout-pay-total" aria-live="polite" aria-atomic="true">
-              <span>Total</span>
-              <strong>${grandTotal.toFixed(2)}</strong>
-            </div>}
             <CheckoutDiscount {...discountProps} />
             <div data-pay-section="pay">
               {helpAt('pay')}
+              <CheckoutPayReview items={pricedCart} total={grandTotal} provisional={!addressEntered || Boolean(shippingAddressError) || checkingDiscount || checkingMist || skipAutomaticCoupon}
+                arrivalEligible={arrivalEligible} deliveryFallback={addressEntered ? shippingDisplayEstimate?.short : null} />
               {payButton}
             </div>
           </>}
@@ -1131,7 +1135,7 @@ export default function CheckoutPage() {
                 </div>
                 <div style={{ marginTop: 24 }}>
                   <p style={fieldGroupLabel}>Shipping method</p>
-                  <ShippingMethod puertoRico={puertoRico} estimate={deliveryEstimate} shippingCost={shippingCost} className="shipping-method" />
+                  <ShippingMethod puertoRico={puertoRico} estimate={shippingDisplayEstimate} shippingCost={shippingCost} className="shipping-method" />
                 </div>
 
                 {!singlePage && error && <p ref={errorRef} style={errorText}>{error}</p>}
@@ -1301,7 +1305,9 @@ export default function CheckoutPage() {
                 {error && <p ref={errorRef} style={errorText}>{error}</p>}
 
                 <CheckoutDiscount {...discountProps} />
-                <div style={{ display: 'flex', gap: 12, marginTop: 24 }}>
+                <CheckoutPayReview items={pricedCart} total={grandTotal} provisional={!addressEntered || Boolean(shippingAddressError) || checkingDiscount || checkingMist || skipAutomaticCoupon}
+                arrivalEligible={arrivalEligible} deliveryFallback={addressEntered ? shippingDisplayEstimate?.short : null} />
+                <div style={{ display: 'flex', gap: 12, marginTop: 12 }}>
                   <button type="button" onClick={() => goToStep(1)} style={{ ...bigButtonSecondary, display: singlePage ? 'none' : undefined }} disabled={submitting}>
                     Back
                   </button>
