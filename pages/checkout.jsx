@@ -393,7 +393,7 @@ export default function CheckoutPage() {
   const [appleAvailable, setAppleAvailable] = React.useState(false);
   const [googleAvailable, setGoogleAvailable] = React.useState(false);
 
-  const [discountCode, setDiscountCode] = React.useState(savedProgress?.discountCode ?? '');
+  const [discountCode, setDiscountCode] = React.useState('');
   const [discountMessage, setDiscountMessage] = React.useState('');
   const [checkingDiscount, setCheckingDiscount] = React.useState(false);
   const discountRequest = React.useRef(null);
@@ -428,8 +428,8 @@ export default function CheckoutPage() {
     .map((r) => ({ ...r, author: r.author ? `${r.author}, Verified Buyer` : 'Verified Buyer' })), [allReviews]);
 
   React.useEffect(() => {
-    saveCheckoutProgress({ step, email, newsletter, shipping, discountCode, explicitEmailOptIn });
-  }, [step, email, newsletter, shipping, discountCode, explicitEmailOptIn]);
+    saveCheckoutProgress({ step, email, newsletter, shipping, explicitEmailOptIn });
+  }, [step, email, newsletter, shipping, explicitEmailOptIn]);
 
   React.useEffect(() => {
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
