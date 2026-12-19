@@ -689,18 +689,19 @@ export default function AdminDashboard() {
         </Section>
 
         {/* FUNNEL / CONVERSION */}
-        <Section title={`Funnel — ${rangePhrase(dashRange)}`}>
+        <Section title={`Recorded activity — ${rangePhrase(dashRange)}`}>
+          <p style={{ color: T.soft, fontSize: 13, margin: '0 0 12px' }}>Each count is recorded separately. These numbers aren’t a step-by-step funnel.</p>
           {dashboard && (
             <div className="funnel-grid" style={funnelGrid}>
               <FunnelStep label="Visitors" value={dashboard.funnel.pageviews} />
-              <FunnelStep label="Added to cart" value={dashboard.funnel.addToCart} rate={`${dashboard.funnel.addToCartRate}% of visitors`} />
-              <FunnelStep label="Started checkout" value={dashboard.funnel.checkoutStarts} rate={`${dashboard.funnel.checkoutRate}% of adds`} />
-              <FunnelStep label="Purchased" value={dashboard.funnel.purchases} rate={`${dashboard.funnel.conversionRate}% of visitors`} />
+              <FunnelStep label="Recorded add-to-carts" value={dashboard.funnel.addToCart} />
+              <FunnelStep label="Recorded checkout starts" value={dashboard.funnel.checkoutStarts} />
+              <FunnelStep label="Purchases" value={dashboard.funnel.purchases} />
             </div>
           )}
         </Section>
 
-        {/* Where shoppers stop between cart and paying, and why. */}
+        {/* Estimated cart activity and separately measured friction signals. */}
         <CartFunnelReport refreshKey={refreshKey} />
 
         </>)}
