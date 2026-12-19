@@ -27,14 +27,16 @@ function Arrival({ eligible, fallback }) {
     };
   }, [eligible]);
   const windowDates = eligible && now ? checkoutArrivalWindow(now) : null;
-  if (!eligible && !fallback) return null;
+  if (!eligible) return fallback
+    ? <p style={{ color: T.soft, fontSize: 14, lineHeight: 1.5, margin: '0 0 12px' }}>Delivery estimate: {fallback}.</p>
+    : null;
   return (
     <div style={{ marginBottom: 12 }}>
       <p style={{ color: T.ink, fontSize: 14, fontWeight: 600, lineHeight: 1.4, margin: 0 }}>Arrival by</p>
       <h2 data-testid="pay-delivery-window" style={{ ...heading, marginTop: 2 }}>
         {windowDates
           ? `${formatDate.format(windowDates.first)} to ${formatDate.format(windowDates.last)}`
-          : eligible ? '4–7 days from processing' : fallback}
+          : '4–7 days from processing'}
       </h2>
       {windowDates && <p data-testid="pay-delivery-countdown" style={{ color: T.ink, fontSize: 14, lineHeight: 1.5, margin: '4px 0 0' }}>
         If you order in {countdownLabel(windowDates.cutoff.getTime() - now.getTime())}
