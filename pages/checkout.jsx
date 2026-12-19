@@ -256,7 +256,7 @@ function FeaturedReviews({ reviews }) {
   if (reviews.length === 0) return null;
   return (
     <div style={featuredReviewsWrap}>
-      <p style={fieldGroupLabel}>What customers are saying</p>
+      <p style={{ ...stepTitle, marginBottom: 8 }}>What customers are saying</p>
       {reviews.map((r) => <ReviewCard key={r.id || r.author} r={r} />)}
     </div>
   );
@@ -274,7 +274,7 @@ function ReviewsCarousel({ reviews }) {
   const r = reviews[index % reviews.length];
   return (
     <div>
-      <p style={{ ...fieldGroupLabel, textAlign: 'center' }}>What customers are saying</p>
+      <p style={{ ...stepTitle, marginBottom: 8, textAlign: 'center' }}>What customers are saying</p>
       <ReviewCard r={r} />
       {reviews.length > 1 && (
         <div style={carouselDots}>
@@ -869,7 +869,7 @@ export default function CheckoutPage() {
   const otherWaysReady = appleAvailable || googleAvailable;
 
   if (STRIPE_ONLY && checkoutVariant) {
-    const oneInput = { ...bigInput, height: 52, padding: '0 13px', border: '1px solid #aaa', borderRadius: 6 };
+    const oneInput = { ...bigInput, height: 52, padding: '0 12px', border: '1px solid #aaa', borderRadius: 6 };
     const section = { marginTop: 24 };
     const oneLabel = { fontSize: 14, margin: '16px 0 8px', fontWeight: 600, color: T.ink };
     const separateBillingReady = addressComplete(billing) && Boolean(billing.name.trim());
@@ -882,7 +882,7 @@ export default function CheckoutPage() {
       : null;
     const paymentReady = !paymentBlock;
     const showPayment = singlePage || step === 2;
-    const continueStyle = { ...bigButton, height: 54, borderRadius: 6, marginTop: 22 };
+    const continueStyle = { ...bigButton, height: 54, borderRadius: 6, marginTop: 24 };
     // Preserve Stripe's original startup and measurable host on either step.
     const paymentVisibility = showPayment ? section : {
       position: 'absolute', top: 0, left: 0, right: 0, pointerEvents: 'none', visibility: 'hidden',
@@ -969,7 +969,7 @@ export default function CheckoutPage() {
       <section style={paymentVisibility} aria-hidden={!showPayment} inert={showPayment ? undefined : ''} aria-labelledby="checkout-payment" data-pay-section="payment">
         <h2 id="checkout-payment" style={stepTitle}>Payment</h2>
         {helpAt('payment')}
-        <p style={{ fontSize: 14, color: T.soft, margin: '5px 0 12px' }}>All transactions are secure and encrypted.</p>
+        <p style={{ fontSize: 14, color: T.soft, margin: '8px 0 12px' }}>All transactions are secure and encrypted.</p>
         {!checkingMist && (skipAutomaticCoupon ? <p role="status">Preparing your order total…</p>
           : <DeferredStripePayment validateRef={validatePaymentRef} onComplete={setPaymentComplete} onStartupError={setStripeStartupError}
           submitRef={stripeSubmitRef} onReady={setStripeReady} onBusy={setSubmitting} disabled={submitting} onError={setError}
@@ -978,7 +978,7 @@ export default function CheckoutPage() {
              discountCode: appliedDiscount?.code || '', freeShipping: shippingCost === 0, shippingProtection: 0,
             eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />)}
         {singlePage && <>
-          <h3 style={oneLabel}>Billing address</h3>
+          <h3 style={{ ...stepTitle, margin: '24px 0 8px' }}>Billing address</h3>
           {billingFields}
         </>}
       </section>
@@ -1015,9 +1015,9 @@ export default function CheckoutPage() {
             {errorNotice}
             <button type="submit" disabled={submitting || checkingMist} style={{ ...continueStyle, opacity: submitting || checkingMist ? 0.6 : 1 }}>Continue to payment</button>
           </>}
-          {showPayment && !singlePage && <div data-pay-section="delivery" style={{ background: '#fafafa', border: '1px solid #ddd', borderRadius: 6, padding: '12px 13px', fontSize: 13 }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '5px 12px' }}>
-              <h2 ref={stripeStepHeadingRef} tabIndex={-1} style={{ margin: 0, fontSize: 'inherit' }}>Contact & delivery</h2>
+          {showPayment && !singlePage && <div data-pay-section="delivery" style={{ background: '#fafafa', border: '1px solid #ddd', borderRadius: 6, padding: 16, fontSize: 13, lineHeight: 1.5 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px 12px', marginBottom: 8 }}>
+              <h2 ref={stripeStepHeadingRef} tabIndex={-1} style={stepTitle}>Contact & delivery</h2>
               <button type="button" disabled={submitting} onClick={() => goToStep(1)}
                 style={{ border: 0, padding: '4px 0', background: 'transparent', color: T.ink, font: 'inherit', textDecoration: 'underline', cursor: submitting ? 'default' : 'pointer' }}>
                 Back to delivery
@@ -1030,7 +1030,7 @@ export default function CheckoutPage() {
           </div>}
           {showPayment && !singlePage && (
             <section style={section} aria-labelledby="checkout-billing">
-              <h2 id="checkout-billing" style={{ ...oneLabel, marginTop: 0 }}>Billing address</h2>
+              <h2 id="checkout-billing" style={{ ...stepTitle, marginBottom: 8 }}>Billing address</h2>
               {billingFields}
             </section>
           )}
@@ -1121,7 +1121,7 @@ export default function CheckoutPage() {
                   )}
                 </div>
 
-                <h2 style={{ ...stepTitle, marginTop: 30, marginBottom: 14 }}>Delivery</h2>
+                <h2 style={{ ...stepTitle, marginTop: 24, marginBottom: 12 }}>Delivery</h2>
                 <div onBlur={handleIdentityBlur}>
                   <p style={fieldGroupLabel}>Country/region</p>
                   <div className="shipping-method" style={{ marginBottom: 16 }}><span>United States</span></div>
@@ -1129,7 +1129,7 @@ export default function CheckoutPage() {
                   <AddressFields value={shipping} onChange={setShipping} idPrefix="ship" inputStyle={bigInput} simplified allowPuertoRico />
                   {shippingAddressError && shipping.zip.length >= 5 && shipping.state && <p role="alert">{shippingAddressError}</p>}
                 </div>
-                <div style={{ marginTop: 22 }}>
+                <div style={{ marginTop: 24 }}>
                   <p style={fieldGroupLabel}>Shipping method</p>
                   <ShippingMethod puertoRico={puertoRico} estimate={deliveryEstimate} shippingCost={shippingCost} className="shipping-method" />
                 </div>
@@ -1214,7 +1214,7 @@ export default function CheckoutPage() {
                 {!STRIPE_ONLY && <>
                 <div style={{ ...paymentList, marginTop: 20 }}>
                   <div style={accordionRow}>
-                    <span style={{ fontWeight: 700, fontSize: 16 }}>Credit or Debit Card</span>
+                    <span style={stepTitle}>Credit or Debit Card</span>
                   </div>
                   <div style={accordionBody}>
                     {SQUARE_ENABLED ? (
@@ -1276,7 +1276,7 @@ export default function CheckoutPage() {
 
                 </>}
                 <div style={{ marginTop: 20 }}>
-                  <p style={fieldGroupLabel}>Billing address</p>
+                  <p style={{ ...stepTitle, marginBottom: 8 }}>Billing address</p>
                   {STRIPE_ONLY && (
                     <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                       <input type="checkbox" checked={sameBilling} disabled={submitting} onChange={(event) => setSameBilling(event.target.checked)} />
@@ -1453,7 +1453,7 @@ const checkoutGrid = { display: 'grid', maxWidth: 1160, margin: '0 auto', rowGap
 const formCol = { borderRight: `1px solid ${T.line}` };
 const summaryCol = { minWidth: 0, padding: '32px 36px', background: '#fafafa' };
 const secureNote = { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14, fontSize: 12, color: T.soft };
-const stepTitle = { fontFamily: T.sans, fontWeight: 700, fontSize: 22, margin: 0, color: T.ink, lineHeight: 1.25 };
+const stepTitle = { fontFamily: T.sans, fontWeight: 700, fontSize: 18, margin: 0, color: T.ink, lineHeight: '24px' };
 const fieldGroupLabel = {
   fontSize: 11, letterSpacing: '0.04em', textTransform: 'uppercase', color: T.soft, fontWeight: 700, marginBottom: 10,
 };
@@ -1474,7 +1474,7 @@ const smallOutlineButton = {
   ...S.btnOutline, height: 58, borderRadius: 14, justifyContent: 'center', padding: '0 22px',
   fontSize: 13, letterSpacing: 'normal', textTransform: 'none', fontWeight: 700,
 };
-const checkboxLabel = { display: 'flex', alignItems: 'center', gap: 10, marginTop: 12, fontSize: 13, color: T.soft };
+const checkboxLabel = { display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: 13, color: T.soft };
 const paymentList = { border: `1.5px solid ${T.ink}`, borderRadius: 14, background: WHITE, overflow: 'hidden' };
 const accordionRow = {
   display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -1496,7 +1496,7 @@ const qtyBtn = {
   width: 26, height: 26, border: `1px solid ${T.line}`, background: 'transparent',
   fontSize: 14, lineHeight: 1, color: T.ink, padding: 0, cursor: 'pointer',
 };
-const summaryItem = { display: 'flex', alignItems: 'center', gap: 14, padding: '12px 0' };
+const summaryItem = { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0' };
 const summaryImgWrap = { position: 'relative', width: 48, height: 48, flexShrink: 0, overflow: 'hidden', border: `1px solid ${T.line}`, background: WHITE };
 const summaryRow = { display: 'flex', justifyContent: 'space-between', padding: '8px 0', fontSize: 14 };
 const reassuranceWrap = { borderTop: `1px solid ${T.line}`, background: WHITE };
