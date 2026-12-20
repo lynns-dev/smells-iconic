@@ -7,7 +7,7 @@ import { isExcludedTraffic } from '../../../lib/ipFilter';
 import { snapshotExperimentAttribution } from '../../../lib/stripeExperimentPurchase';
 import crypto from 'crypto';
 import { BABYGIRL_PERFUME_ID, BABYGIRL_PERFUME_TEST_PRICE, BABYGIRL_PRICE_TEST } from '../../../lib/products';
-import { getStripe } from '../../../lib/stripeServer';
+import { findStripeCheckoutSession, getMigrationStripe, getStripe, useMigrationStripe } from '../../../lib/stripeServer';
 import { validateCheckout } from '../../../lib/validateCheckout';
 import { EXPRESS_COUNTRIES, walletSessionFields } from '../../../lib/stripeExpressCheckout';
 import { getBrowserContext } from '../../../lib/metaCapi';
@@ -84,27 +84,39 @@ export default async function handler(req, res) {
     if (!perfume || experiments[BABYGIRL_PRICE_TEST] !== perfumeVariant) delete experiments[BABYGIRL_PRICE_TEST];
     const experimentAttribution = experimentTrackingExcluded ? null : snapshotExperimentAttribution(experiments, body.visitorId || body.sessionId, body.experimentDevice);
     const pending = { offerExperiment: quote.offerExperiment || null, firstOrderMist: quote.firstOrderMist === true, merchandiseTotal: quote.merchandiseTotal, experimentTrackingExcluded, experimentAttribution, origin, amount: quote.total, items: quote.items, email: stripeCollectsDelivery ? null : body.email, shipping: stripeCollectsDelivery ? null : body.shipping, ...(express ? { express: true } : {}), ...(delivery ? { delivery: true } : {}), eventId: body.eventId, url: body.url, attribution: body.attribution, sessionId: body.sessionId, shippingProtection: Number(body.shippingProtection || 0), browser: getBrowserContext(req) };
-    const stripe = getStripe();
+    const supportsMigration = req.headers['x-stripe-migration-client'] === '1';
+    const migrated = supportsMigration && await useMigrationStripe();
+    const migrationAware = { checkout: { sessions: {
+      retrieve: async (...args) => (await findStripeCheckoutSession(...args)).resource,
+      expire: async (id, params, options) => {
+        const { stripe } = await findStripeCheckoutSession(id, {}, options);
+        return stripe.checkout.sessions.expire(id, params, options);
+      },
+    } } };
     const create = async (recoveryAttempt) => {
       const reference = recoveryAttempt?.reference || standardReference;
+      // A recovery retry must use the exact account used for its idempotency key.
+      const useNew = recoveryAttempt ? recoveryAttempt.stripeRoute === 'migration' : migrated;
+      const stripe = useNew ? getMigrationStripe() : getStripe();
+      const route = useNew ? { stripeRoute: 'migration' } : {};
       const sharedMist = quote.firstOrderMist === true;
       const shared = sharedMist || Boolean(recoveryOffer);
-      const order = shared ? { ...pending, express: true, delivery: true,
-        ...(recoveryOffer ? { recoveryOfferKey: recoveryOffer.key } : {}) } : pending;
+      const order = { ...pending, ...route, ...(shared ? { express: true, delivery: true } : {}),
+        ...(recoveryOffer ? { recoveryOfferKey: recoveryOffer.key } : {}) };
       // A fresh express session can't be used until its client secret is returned.
       // Persist the order and session ID together before returning that secret.
       if (!express || shared) {
         await stripeKV(['SET', `stripe:pending:${reference}`, JSON.stringify(order), 'EX', 60 * 60 * 24 * 30]);
       }
       // Dashboard payment settings and Stripe's eligibility rules govern both checkout paths.
-      const session = await stripe.checkout.sessions.create({ mode: 'payment', ui_mode: 'elements', client_reference_id: reference, ...(shared ? { customer_email: recoveryOffer?.email || offerEmail } : {}), ...((express || shared) ? { ...(walletFields || walletSessionFields(quote)), expires_at: recoveryAttempt?.expiresAt || Math.floor(Date.now() / 1000) + 35 * 60 } : { ...(delivery ? { shipping_address_collection: { allowed_countries: [...EXPRESS_COUNTRIES] } } : { customer_email: body.email }), line_items: [{ price_data: { currency: 'usd', unit_amount: Math.round(quote.total * 100), product_data: { name: 'Your order', description: quote.items.map(i => `${i.quantity} × ${i.name}`).join(', ').slice(0, 500) } }, quantity: 1 }] }), return_url: `${origin}/stripe-return?session_id={CHECKOUT_SESSION_ID}`, metadata: { reference, origin }, payment_intent_data: { metadata: { reference, origin } } }, { idempotencyKey: reference, apiVersion: '2026-10-28.endive', ...(shared ? { timeout: 12000, maxNetworkRetries: 0 } : {}) });
+      const session = await stripe.checkout.sessions.create({ mode: 'payment', ui_mode: 'elements', client_reference_id: reference, ...(shared ? { customer_email: recoveryOffer?.email || offerEmail } : {}), ...((express || shared) ? { ...(walletFields || walletSessionFields(quote)), expires_at: recoveryAttempt?.expiresAt || Math.floor(Date.now() / 1000) + 35 * 60 } : { ...(delivery ? { shipping_address_collection: { allowed_countries: [...EXPRESS_COUNTRIES] } } : { customer_email: body.email }), line_items: [{ price_data: { currency: 'usd', unit_amount: Math.round(quote.total * 100), product_data: { name: 'Your order', description: quote.items.map(i => `${i.quantity} × ${i.name}`).join(', ').slice(0, 500) } }, quantity: 1 }] }), return_url: `${origin}/stripe-return?session_id={CHECKOUT_SESSION_ID}`, metadata: { reference, origin, ...route }, payment_intent_data: { metadata: { reference, origin, ...route } } }, { idempotencyKey: reference, apiVersion: '2026-10-28.endive', ...(shared ? { timeout: 12000, maxNetworkRetries: 0 } : {}) });
       await stripeKV(['SET', `stripe:pending:${reference}`, JSON.stringify({ ...order, stripeSessionId: session.id }), 'EX', 60 * 60 * 24 * 30]);
       return { session, reference };
     };
     const context = MIST_TEST_ON ? body.firstOrderPaymentContext : undefined;
-    const start = recoveryOffer ? () => recoveryStripeSession({ stripe, recoveryOffer, quote, create }) : create;
+    const start = recoveryOffer ? () => recoveryStripeSession({ stripe: migrationAware, stripeRoute: migrated ? 'migration' : 'legacy', recoveryOffer, quote, create }) : create;
     const ready = quote.firstOrderMist || context
-      ? await firstOrderStripeSession({ stripe, email: offerEmail, context, quote, create: start })
+      ? await firstOrderStripeSession({ stripe: migrationAware, email: offerEmail, context, quote, create: start })
       : await start();
     if (express) {
       const duration = (start, end) => (end - start).toFixed(1);
@@ -114,6 +126,10 @@ export default async function handler(req, res) {
         `session;dur=${duration(sessionStart, performance.now())}`,
       ].join(', '));
     }
-    res.status(200).json({ clientSecret: ready.session.client_secret, ...(delivery ? { sessionId: ready.session.id, deliveryReference: ready.reference } : {}) });
+    const onNewAccount = ready.session.metadata?.stripeRoute === 'migration';
+    if (onNewAccount && !supportsMigration) return res.status(409).json({ error: 'Refresh checkout to continue with your saved bag.' });
+    const publishableKey = onNewAccount ? process.env.NEXT_PUBLIC_STRIPE_MIGRATION_PUBLISHABLE_KEY : undefined;
+    if (onNewAccount && !publishableKey) throw new Error('Stripe publishable key not configured');
+    res.status(200).json({ clientSecret: ready.session.client_secret, ...(publishableKey ? { publishableKey } : {}), ...(delivery ? { sessionId: ready.session.id, deliveryReference: ready.reference } : {}) });
   } catch (e) { if (e.statusCode === 409) return res.status(409).json({ error: e.message }); console.error('Stripe checkout session failed:', e.message); res.status(500).json({ error: 'Could not start secure checkout. Please refresh and try again.' }); }
 }

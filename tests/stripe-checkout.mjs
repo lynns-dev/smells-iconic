@@ -5,7 +5,7 @@ const kv = new Map(); let writes = 0; let orders = []; let failLedger = false;
 const env = { STRIPE_CHECKOUT_ORIGIN: 'https://anese.co', STRIPE_CHECKOUT_ENABLED: 'true', STRIPE_SECRET_KEY: 'mock', STRIPE_WEBHOOK_SECRET: 'mock', KV_REST_API_URL: 'https://kv.invalid', KV_REST_API_TOKEN: 'mock' };
 const context = vm.createContext({ process: {env}, console, URL, Intl, Date, Set, JSON, Math, fetch: async (_url, opts) => { const [op,key,value,...args] = JSON.parse(opts.body); let result; if(op==='GET') result=kv.get(key)||null; if(op==='DEL'){ kv.delete(key); result=1; } if(op==='SET'){ if(args.includes('NX')&&kv.has(key)) result=null; else {kv.set(key,value);result='OK';} } return {ok:true,json:async()=>({result})}; }});
 const mock = values=>new vm.SyntheticModule(Object.keys(values),function(){for(const [k,v] of Object.entries(values))this.setExport(k,v);},{context});
-const mods={ './checkoutRecoveryOffer':mock({markRecoveryOfferRedeemed:async()=>{}}), './stripeExpressCheckout': new vm.SourceTextModule(await fs.readFile('lib/stripeExpressCheckout.js', 'utf8'), { context }), './stripeExperimentPurchase':mock({recordStripeExperimentPurchase:async()=>{}}), './stripeServer':mock({getStripe:()=>({})}), './analyticsStore':mock({getOrders:async()=>orders}), './orderFulfillment':mock({fulfillOrder:async order=>{writes++;if(!failLedger)orders.push(order);}}) };
+const mods={ './checkoutRecoveryOffer':mock({markRecoveryOfferRedeemed:async()=>{}}), './stripeExpressCheckout': new vm.SourceTextModule(await fs.readFile('lib/stripeExpressCheckout.js', 'utf8'), { context }), './stripeExperimentPurchase':mock({recordStripeExperimentPurchase:async()=>{}}), './stripeServer':mock({findStripeCheckoutSession:async()=>({})}), './analyticsStore':mock({getOrders:async()=>orders}), './orderFulfillment':mock({fulfillOrder:async order=>{writes++;if(!failLedger)orders.push(order);}}) };
 const mod = new vm.SourceTextModule(await fs.readFile('lib/stripeCheckout.js','utf8'),{context}); await mod.link(spec=>mods[spec]); await mod.evaluate();
 const complete=mod.namespace.completeStripeSession;
 const pending={origin:'https://anese.co',stripeSessionId:'cs_test_a',amount:25,items:[{id:'p',quantity:1,price:25}],eventId:'e'};
@@ -25,7 +25,7 @@ const endpoint=await fs.readFile('pages/api/stripe/session.js','utf8'); assert.o
 console.log('PASS Stripe unpaid, spoofed amount, session binding, store isolation, duplicate replay, durable ledger failure, concurrent lock, canonical pricing and origin/rate checks');
 // Exercise session handler with stubbed canonical-pricing and Stripe services.
 let sessionOptions;let sessionParams;let sessionsCreated=0;let count=1;let pendingWrites=[];
-const routeContext=vm.createContext({process:{env},console,URL,Date,JSON,Math,Number,String});
+const routeContext=vm.createContext({ performance,process:{env},console,URL,Date,JSON,Math,Number,String});
 const routeMock = values=>new vm.SyntheticModule(Object.keys(values),function(){for(const [k,v] of Object.entries(values))this.setExport(k,v);},{context:routeContext});
 const routeMods={
  '../../../lib/checkoutRecoveryCode':new vm.SourceTextModule(await fs.readFile('lib/checkoutRecoveryCode.js','utf8'),{context:routeContext}),
@@ -39,7 +39,7 @@ const routeMods={
  '../../../lib/ipFilter':routeMock({isExcludedTraffic:()=>false,isExcludedIp:()=>false,isOutsideServiceArea:()=>false}),
  '../../../lib/journeys':routeMock({visitorIdFrom:()=>null}),
  'crypto':routeMock({default:{randomUUID:()=> '0f254d42-1c2d-43eb-8f58-a6cf9edf1001',createHash:()=>({update:()=>({digest:()=> 'hash'})})}}),
- '../../../lib/stripeServer':routeMock({getStripe:()=>({checkout:{sessions:{create:async (params, options)=>{sessionParams=params;sessionOptions=options;sessionsCreated++;return {id:'cs_test_new',client_secret:'cs_test_client_secret_mock'};}}}})}),
+ '../../../lib/stripeServer':routeMock({ useMigrationStripe:()=>false, findStripeCheckoutSession:async()=>({}), getMigrationStripe:()=>{throw new Error('unexpected migration');}, getStripe:()=>({checkout:{sessions:{create:async (params, options)=>{sessionParams=params;sessionOptions=options;sessionsCreated++;return {id:'cs_test_new',client_secret:'cs_test_client_secret_mock'};}}}})}),
  '../../../lib/validateCheckout':routeMock({validateCheckout:async body=>{if(body.amount!==25)throw new Error('total changed');return {total:25,items:pending.items};}}),
  '../../../lib/metaCapi':routeMock({getBrowserContext:()=>({})}),
  '../../../lib/stripeCheckout':routeMock({stripeCheckoutEnabled:()=>true,stripeKV:async command=>{if(command[0]==='INCR')return count;if(command[0]==='SET')pendingWrites.push(command);
@@ -48,7 +48,7 @@ const routeMods={
 };
 const route=new vm.SourceTextModule(endpoint,{context:routeContext});await route.link(spec=>routeMods[spec]);await route.evaluate();
 const body={amount:25,items:pending.items,email:'buyer@example.test',shipping:{name:'Test Buyer',address:'1 Test',city:'Test',zip:'90001',state:'CA'}};
-async function call(origin, data=body){const res={status(n){this.code=n;return this;},json(x){this.data=x;return this;},end(){return this;}};await route.namespace.default({method:'POST',headers:{origin},body:data},res);return res;}
+async function call(origin, data=body){const res={setHeader(){},status(n){this.code=n;return this;},json(x){this.data=x;return this;},end(){return this;}};await route.namespace.default({method:'POST',headers:{origin},body:data},res);return res;}
 assert.equal((await call('https://attacker.test')).code,403);assert.equal(sessionsCreated,0);
 assert.equal((await call(env.STRIPE_CHECKOUT_ORIGIN,{...body,amount:0.01})).code,400);assert.equal(sessionsCreated,0);
 count=21;assert.equal((await call(env.STRIPE_CHECKOUT_ORIGIN)).code,429);assert.equal(sessionsCreated,0);

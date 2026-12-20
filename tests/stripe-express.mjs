@@ -80,7 +80,7 @@ const mocked = {
   ipFilter: mock({ isExcludedTraffic: () => false, isExcludedIp: () => false, isOutsideServiceArea: () => false }),
   journeys: mock({ visitorIdFrom: () => null }),
   stripeExperimentPurchase: mock({ snapshotExperimentAttribution: () => null, recordStripeExperimentPurchase: async () => {} }),
-  stripeServer: mock({ getStripe: stripe }), stripeCheckoutServer: mock({ getCheckoutStripe: stripe }),
+  stripeServer: mock({ getStripe: stripe, getMigrationStripe:()=>{throw new Error('unexpected migration');}, useMigrationStripe:()=>false, findStripeCheckoutSession: async (...args)=>({resource:await stripe().checkout.sessions.retrieve(...args)}) }), stripeCheckoutServer: mock({ getCheckoutStripe: stripe }),
   products: mock({ BABYGIRL_PERFUME_ID: 'perfume', BABYGIRL_PERFUME_TEST_PRICE: 59, BABYGIRL_PRICE_TEST: 'babygirl-test' }),
   metaCapi: mock({ getBrowserContext: () => ({}) }),
   validateCheckout: mock({ validateCheckout: async body => {

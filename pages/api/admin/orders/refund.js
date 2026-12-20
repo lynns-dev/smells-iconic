@@ -8,7 +8,7 @@ import { getOrders, dateKeysForRange, updateOrderStatus } from '../../../../lib/
 import { refundCharge as refundSquareCharge } from '../../../../lib/squareServer';
 import { refundPayment as refundAfterpayPayment } from '../../../../lib/afterpay';
 import { refundCapture as refundPaypalCapture } from '../../../../lib/paypal';
-import { getStripe } from '../../../../lib/stripeServer';
+import { findStripePayment, getStripe } from '../../../../lib/stripeServer';
 
 async function findOrder(orderId) {
   const perDay = await Promise.all(dateKeysForRange('45d').map((key) => getOrders(key)));
@@ -41,7 +41,13 @@ export default async function handler(req, res) {
     } else if (processor === 'shopify') {
       await refundWalletOrder(order.id, order.amount);
     } else if (processor === 'stripe') {
-      await getStripe().refunds.create({ payment_intent: order.id });
+      if (!process.env.STRIPE_MIGRATION_SECRET_KEY) {
+        await getStripe().refunds.create({ payment_intent: order.id });
+      } else {
+        const { stripe, resource: payment } = await findStripePayment(order.id);
+        if (payment.id !== order.id || payment.status !== 'succeeded' || payment.currency !== 'usd' || payment.amount_received !== Math.round(Number(order.amount) * 100)) throw new Error('Stripe payment does not match the recorded order');
+        await stripe.refunds.create({ payment_intent: order.id });
+      }
     } else if (processor === 'quickbooks') {
       return res.status(400).json({ error: 'Refund QuickBooks card orders in QuickBooks, then mark this order cancelled.' });
     } else {
