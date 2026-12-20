@@ -99,7 +99,7 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
       const { amount, items, discountCode, freeShipping, eventId, url, attribution, sessionId, firstOrderMistEmail } = latest.current.getPayload();
       // Stripe.js and the verified cart quote do not depend on each other.
       const [Stripe, response] = await Promise.all([loadStripe(), paymentFetch('/api/stripe/session', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: request.signal,
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Stripe-Migration-Client': '1' }, signal: request.signal,
         body: JSON.stringify({ checkoutFlow: 'delivery', amount, items, discountCode, freeShipping, shippingProtection: 0,
           eventId, url, attribution, sessionId, firstOrderMistEmail, visitorId: getVisitorId(), experiments: exposedExperiments(),
           experimentDevice: window.matchMedia('(max-width: 760px)').matches ? 'mobile' : 'desktop' }),
@@ -117,7 +117,7 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
         fail([400, 409].includes(response.status) && data.error ? data.error : STARTUP_FALLBACK);
         return;
       }
-      const sdk = Stripe(publicKey).initCheckoutElementsSdk({
+      const sdk = Stripe(data.publishableKey || publicKey).initCheckoutElementsSdk({
         clientSecret: data.clientSecret,
         elementsOptions: {
           loader: 'never', savedPaymentMethod: { enableSave: 'never' },

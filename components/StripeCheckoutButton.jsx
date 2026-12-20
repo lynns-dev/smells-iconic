@@ -42,11 +42,11 @@ export default function StripeCheckoutButton({ getPayload, getBillingAddress, di
       snapshot.current = orderKey(payload);
       const Stripe = await loadStripe();
       if (run !== version.current) return;
-      const response = await paymentFetch('/api/stripe/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const response = await paymentFetch('/api/stripe/session', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Stripe-Migration-Client': '1' }, body: JSON.stringify(payload) });
       const data = await response.json();
       if (!response.ok || !data.clientSecret) throw new Error(data.error || 'Could not connect payment fields.');
       if (run !== version.current) return;
-      const stripe = Stripe(key);
+      const stripe = Stripe(data.publishableKey || key);
       const sdk = stripe.initCheckoutElementsSdk({ clientSecret: data.clientSecret, defaultValues: { billingAddress: contact(payload.shipping) }, elementsOptions: { loader: 'never', savedPaymentMethod: { enableSave: 'never' }, appearance: { theme: 'stripe', variables: { colorPrimary: T.ink, colorText: T.ink, colorBackground: '#ffffff', colorDanger: '#a13d2b', fontFamily: 'Arial, sans-serif', fontSizeBase: '15px', borderRadius: '8px', spacingUnit: '4px' }, rules: { '.Input': { border: '1px solid #b8b8b8', boxShadow: 'none', padding: '13px 12px' }, '.Input:focus': { borderColor: T.ink, boxShadow: `0 0 0 1px ${T.ink}` }, '.Label': { fontSize: '13px', marginBottom: '6px' }, '.Block': { boxShadow: 'none' } } } } });
       const loaded = await sdk.loadActions();
       if (loaded.type === 'error') throw new Error(loaded.error.message);
