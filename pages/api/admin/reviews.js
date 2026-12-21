@@ -1,4 +1,5 @@
-import { getReviews, deleteReview, approveReview } from '../../../lib/reviewsStore';
+import { getReviews, addReview, deleteReview, approveReview } from '../../../lib/reviewsStore';
+import { buildReview } from '../../../lib/buildReview';
 import { PRODUCTS } from '../../../lib/products';
 
 export default async function handler(req, res) {
@@ -14,6 +15,19 @@ export default async function handler(req, res) {
       return res.status(200).json({ reviews: all });
     } catch (err) {
       return res.status(500).json({ error: err.message });
+    }
+  }
+
+  // /api/admin/* requires a verified session in middleware.
+  if (req.method === 'POST') {
+    const { productId, review, error } = buildReview(req.body, { imported: true });
+    if (error) return res.status(400).json({ error });
+    try {
+      await addReview(productId, review);
+      return res.status(200).json({ review });
+    } catch (err) {
+      console.error('Review import failed:', err);
+      return res.status(500).json({ error: 'Could not import review.' });
     }
   }
 
@@ -43,6 +57,6 @@ export default async function handler(req, res) {
     }
   }
 
-  res.setHeader('Allow', 'GET, PATCH, DELETE');
+  res.setHeader('Allow', 'GET, POST, PATCH, DELETE');
   return res.status(405).json({ error: 'Method not allowed' });
 }
