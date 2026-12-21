@@ -327,10 +327,10 @@ export default function AdminDashboard() {
       }
 
       try {
-        const res = await fetch('/api/reviews', {
+        const res = await fetch('/api/admin/reviews', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ productId: csvProductId, rating, text, author, source: 'imported' }),
+          body: JSON.stringify({ productId: csvProductId, rating, text, author }),
         });
         if (!res.ok) {
           const data = await res.json();
@@ -352,10 +352,10 @@ export default function AdminDashboard() {
   const handleImportSubmit = async (e) => {
     e.preventDefault();
     setImportMessage('');
-    const res = await fetch('/api/reviews', {
+    const res = await fetch('/api/admin/reviews', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...importForm, source: 'imported' }),
+      body: JSON.stringify({ ...importForm }),
     });
     const data = await res.json();
     if (!res.ok) {
