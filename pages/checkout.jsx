@@ -1001,7 +1001,7 @@ export default function CheckoutPage() {
     </button>;
     return (
       <OnePageCheckout total={grandTotal}
-        summary={<OrderSummaryPanel cart={pricedCart} setQty={setQty} {...totalsProps} {...discountProps} announceDiscount={!showPayment} codeDiscountAmount={checkoutCodeSavings} shippingEstimate={shippingDisplayEstimate} />}>
+        summary={<OrderSummaryPanel cart={pricedCart} setQty={setQty} {...totalsProps} {...discountProps} codeDiscountAmount={checkoutCodeSavings} shippingEstimate={shippingDisplayEstimate} />}>
         <div ref={formTopRef} />
         <form onSubmit={showPayment ? submitPayment : submitDelivery} style={{ position: 'relative' }}
           aria-label={singlePage ? undefined : showPayment ? 'Payment details' : 'Contact and delivery'}>
@@ -1043,7 +1043,6 @@ export default function CheckoutPage() {
           {paymentFields}
           {showPayment && <>
             {errorNotice}
-            <CheckoutDiscount {...discountProps} />
             <div data-pay-section="pay">
               {helpAt('pay')}
               <CheckoutPayReview items={pricedCart} total={grandTotal} provisional={!addressEntered || Boolean(shippingAddressError) || checkingDiscount || checkingMist || skipAutomaticCoupon}
@@ -1304,7 +1303,6 @@ export default function CheckoutPage() {
 
                 {error && <p ref={errorRef} style={errorText}>{error}</p>}
 
-                <CheckoutDiscount {...discountProps} />
                 <CheckoutPayReview items={pricedCart} total={grandTotal} provisional={!addressEntered || Boolean(shippingAddressError) || checkingDiscount || checkingMist || skipAutomaticCoupon}
                 arrivalEligible={arrivalEligible} deliveryFallback={addressEntered ? shippingDisplayEstimate?.short : null} />
                 <div style={{ display: 'flex', gap: 12, marginTop: 12 }}>
