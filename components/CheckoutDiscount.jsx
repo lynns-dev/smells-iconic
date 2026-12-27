@@ -3,6 +3,7 @@ import { T } from '../lib/theme';
 
 export default function CheckoutDiscount({ discountCode, setDiscountCode, discountMessage, setDiscountMessage, appliedDiscount, clearDiscount, handleApplyDiscount, canApplyDiscount = true, checkingDiscount = false, discountDisabled = false, announceDiscount = true }) {
   const id = React.useId();
+  if (appliedDiscount?.holidayBogo) return <p role="status" style={{ fontSize: 13, margin: '16px 0' }}>Buy One, Get One 50% Off applied automatically to the lower-priced eligible item in each pair. Additional discount codes can’t be combined with this offer.</p>;
   if (!canApplyDiscount) return null;
   const pending = checkingDiscount;
   const locked = pending || discountDisabled;

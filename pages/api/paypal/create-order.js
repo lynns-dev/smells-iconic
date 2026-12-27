@@ -1,6 +1,7 @@
 // Creates a PayPal order for the express-checkout button. Called from the
 // button's createOrder callback, before the buyer approves anything.
 
+import { validateCheckout } from '../../../lib/validateCheckout';
 import { createOrder } from '../../../lib/paypal';
 
 export default async function handler(req, res) {
@@ -10,7 +11,9 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { amount } = req.body || {};
+    let quote;
+    try { quote = await validateCheckout(req.body); } catch (e) { return res.status(400).json({ error: e.message }); }
+    const amount = quote.total;
     if (!amount || Number(amount) <= 0) return res.status(400).json({ error: 'Invalid amount' });
 
     const id = await createOrder(amount);

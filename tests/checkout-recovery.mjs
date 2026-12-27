@@ -25,7 +25,7 @@ const env = {
   STRIPE_CHECKOUT_ORIGIN: origin,
   NEXT_PUBLIC_SI_DADDY_FIRST_ORDER_TEST: 'true',
 };
-const context = vm.createContext({ console, URL, Buffer, process: { env }, setTimeout,
+const context = vm.createContext({ newYearBogoActive: () => false, bogoSavingsCents: () => 0, console, URL, Buffer, process: { env }, setTimeout,
   createHash: crypto.createHash, createHmac: crypto.createHmac, randomUUID: crypto.randomUUID, crypto,
   stripeKV: kv, stripeCheckoutEnabled: () => true,
   isExcludedTraffic: () => true, snapshotExperimentAttribution: () => null, getBrowserContext: () => ({}),

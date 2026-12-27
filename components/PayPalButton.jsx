@@ -2,6 +2,7 @@ import React from 'react';
 import { generateEventId } from '../lib/fbPixel';
 import { loadPaypalSdk } from '../lib/paypalSdk';
 import { getStoredAttribution } from '../lib/attribution';
+import { paymentFetch } from '../lib/paymentFetch';
 import { getSessionId } from '../lib/session';
 
 const FUNDING_LABELS = {
@@ -53,10 +54,10 @@ export default function PayPalButton({ amount, items, url, disabled, onSuccess, 
           style: { layout: 'vertical', height: 45 },
           createOrder: async () => {
             stateRef.current.eventId = generateEventId();
-            const res = await fetch('/api/paypal/create-order', {
+            const res = await paymentFetch('/api/paypal/create-order', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ amount: stateRef.current.amount }),
+              body: JSON.stringify({ amount: stateRef.current.amount, items: stateRef.current.items }),
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || 'Could not start PayPal checkout.');

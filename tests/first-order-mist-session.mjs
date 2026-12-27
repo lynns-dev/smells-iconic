@@ -11,6 +11,7 @@ const mod = async path => new vm.SourceTextModule(await readFile(path,'utf8'),{c
 const mock = values => new vm.SyntheticModule(Object.keys(values),function(){for(const [k,v] of Object.entries(values)) this.setExport(k,v);},{context});
 const client=await mod('lib/firstOrderMist.js');
 const qualification=await mod('lib/firstOrderMistServer.js');
+await client.link(() => mock({newYearBogoActive: () => false}));
 let checks=0;
 await qualification.link(s=>s.endsWith('/firstOrderMist')?client:mock({getSubscriber:async email=>{checks++;return email.startsWith('returning')?{sources:['order']}:email.startsWith('old')?{lastOrderAt:'2025-10-01'}:{sources:['newsletter']};}}));
 await qualification.evaluate();

@@ -32,7 +32,7 @@ export default function TopBanner() {
   }, []);
   return (
     <>
-    {promo?.code === 'JINGLE15' && <div style={styles.promo}>{promo.banner}</div>}
+    {(promo?.type === 'bogo' || promo?.code === 'JINGLE15') && <div style={styles.promo}>{promo.banner}</div>}
     <div className="top-banner" style={styles.bar}>
       <div className="top-banner-item" style={styles.item}><ShipIcon /><span>Free Shipping Over $50</span></div>
       <div className="top-banner-item" style={styles.item}><ReturnIcon /><span>45-Day Money-Back Guarantee</span></div>
