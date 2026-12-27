@@ -290,7 +290,7 @@ function ReviewsCarousel({ reviews }) {
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { cart, total, hydrated, clear, remove, setQty, appliedDiscount, applyDiscount, clearDiscount: clearCartDiscount, clearAutomaticDiscount, canApplyDiscount, codeDiscountAmount, discountedTotal } = useCart();
+  const { cart, total, hydrated, clear, remove, setQty, appliedDiscount, applyDiscount, clearDiscount: clearCartDiscount, clearAutomaticDiscount, canApplyDiscount, codeDiscountAmount, discountedTotal, checkoutDiscountCode } = useCart();
 
   const [checkoutVariant, setCheckoutVariant] = React.useState(CHECKOUT_WINNER || null);
   const singlePage = checkoutVariant === 'single_page';
@@ -674,6 +674,8 @@ export default function CheckoutPage() {
       setDiscountMessage(data.retainedCode
         ? 'Your best available discount is already applied.'
         : data.checkoutFallback ? `${data.value}% checkout discount applied.` : `Code "${data.code}" applied.`);
+    } else if (data.nonstacking) {
+      setDiscountMessage(data.message);
     } else if (data.error) {
       setDiscountMessage('Could not check that code — please try again.');
     } else {
@@ -981,7 +983,7 @@ export default function CheckoutPage() {
           submitRef={stripeSubmitRef} onReady={setStripeReady} onBusy={setSubmitting} disabled={submitting} onError={setError}
           getBillingAddress={() => sameBilling ? shipping : separateBillingReady ? billing : null}
           getPayload={() => ({ amount: grandTotal, items: pricedCart, email, shipping, firstOrderMistEmail: confirmedMist ? emailForMist : undefined,
-             discountCode: appliedDiscount?.code || '', freeShipping: shippingCost === 0, shippingProtection: 0,
+             discountCode: checkoutDiscountCode, freeShipping: shippingCost === 0, shippingProtection: 0,
             eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />)}
         {singlePage && <>
           <h3 style={{ ...stepTitle, margin: '24px 0 8px' }}>Billing address</h3>
@@ -1009,7 +1011,7 @@ export default function CheckoutPage() {
             {helpAt('contact')}
             Express pay is available after we confirm your first-order price.
             <button type="button" onClick={() => setSkipMistOffer(true)} style={{ marginLeft: 8 }}>Pay regular price instead</button>
-          </p> : <ExpressStripeCheckout amount={grandTotal} items={pricedCart} discountCode={appliedDiscount?.code || ''}
+          </p> : <ExpressStripeCheckout amount={grandTotal} items={pricedCart} discountCode={checkoutDiscountCode}
             firstOrderMistEmail={confirmedMist ? emailForMist : undefined}
             freeShipping={shippingCost === 0} preparing={skipAutomaticCoupon} disabled={submitting || checkingDiscount} onBusy={setSubmitting}
             getContext={() => ({ eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId(), visitorId: getVisitorId() })} />}
@@ -1208,7 +1210,7 @@ export default function CheckoutPage() {
 
                 {STRIPE_ONLY && (
                   stripeDetailsReady && (!singlePage || expressTarget) ? (
-                    <StripeCheckoutButton expressTarget={singlePage ? expressTarget : null} onExpressConfirm={singlePage ? () => { saveContact(); trackCart('address'); } : undefined} getBillingAddress={() => sameBilling ? shipping : addressComplete(billing) && billing.name.trim() ? billing : null} submitRef={stripeSubmitRef} onReady={setStripeReady} onBusy={setSubmitting} disabled={submitting} onError={setError} getPayload={() => ({ amount: grandTotal, items: cart, email, shipping, discountCode: appliedDiscount?.code || '', freeShipping: shippingCost === 0, shippingProtection: 0, eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />
+                    <StripeCheckoutButton expressTarget={singlePage ? expressTarget : null} onExpressConfirm={singlePage ? () => { saveContact(); trackCart('address'); } : undefined} getBillingAddress={() => sameBilling ? shipping : addressComplete(billing) && billing.name.trim() ? billing : null} submitRef={stripeSubmitRef} onReady={setStripeReady} onBusy={setSubmitting} disabled={submitting} onError={setError} getPayload={() => ({ amount: grandTotal, items: cart, email, shipping, discountCode: checkoutDiscountCode, freeShipping: shippingCost === 0, shippingProtection: 0, eventId: generateEventId(), url: window.location.href, attribution: getStoredAttribution(), sessionId: getSessionId() })} />
                   ) : (
                     <p className="payment-placeholder">Enter your email and shipping address to see available payment methods.</p>
                   )

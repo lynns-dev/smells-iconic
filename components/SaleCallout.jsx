@@ -24,6 +24,7 @@ export default function SaleCallout({ appliedDiscount, onApply, style }) {
   const [failed, setFailed] = useState(false);
   const [accepted,setAccepted]=useState(false);
   if (!promo) return null;
+  if (promo.type === 'bogo') return <div style={{ ...box, ...style }}><p style={text}>{promo.banner}</p></div>;
 
   const applied = (appliedDiscount?.couponCode || appliedDiscount?.code)?.toUpperCase() === promo.code;
   const apply = async () => {

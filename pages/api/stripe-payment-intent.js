@@ -6,6 +6,7 @@
 // succeeded (these are redirect-based methods; the customer may abandon
 // the authorization step on the provider's own site).
 
+import { validateCheckout } from '../../lib/validateCheckout';
 import { getStripe } from '../../lib/stripeServer';
 import { getBrowserContext } from '../../lib/metaCapi';
 import { getAltPaymentMethod } from '../../lib/altPaymentMethods';
@@ -26,7 +27,10 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { method, amount, items, email, shipping, eventId, url, attribution, sessionId } = req.body || {};
+    let quote;
+    try { quote = await validateCheckout(req.body); } catch (e) { return res.status(400).json({ error: e.message }); }
+    const { method, email, shipping, eventId, url, attribution, sessionId } = req.body || {};
+    const { total: amount, items } = quote;
     const browser = getBrowserContext(req);
 
     const methodDef = getAltPaymentMethod(method);

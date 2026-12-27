@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 // Exercise actual pricing sources with synthetic discount storage and no processor calls.
+const historicalNow = Date.parse('2026-12-15T12:00:00-08:00');
+class Clock extends Date { static now() { return historicalNow; } }
 const context = {
+  Date: Clock,
   process: {env: {NEXT_PUBLIC_SI_DADDY_FIRST_ORDER_TEST: 'true'}},
   puertoRicoShippingAddressError: () => null,
   getDiscounts: async () => [{ code: 'QA15', type: 'percent', value: 15 }, { code: 'QA50', type: 'fixed', value: 50 }],
@@ -25,6 +28,7 @@ function load(relativePath, exports) {
 load('../lib/products.js', 'getProductById,UPSELL_ID,UPSELL_PRICE,BABYGIRL_PERFUME_ID,BABYGIRL_PERFUME_TEST_PRICE');
 load('../lib/bodySprayPolicy.js', 'discountableCents,couponSavingsCents');
 load('../lib/shipping.js', 'shippingFor');
+load('../lib/newYearBogo.js', 'newYearBogoActive,bogoSavingsCents,BOGO_LABEL,BOGO_NONSTACK');
 load('../lib/firstOrderMist.js', 'ADDON_ID, ADDON_PRICE, ADDON_LABEL, hasMistOffer');
 load('../lib/checkoutRecoveryCode.js', 'isRecoveryCode');
 load('../lib/checkoutCodeFallback.js', 'checkoutCodeFallback,findCheckoutCodeFallback');
