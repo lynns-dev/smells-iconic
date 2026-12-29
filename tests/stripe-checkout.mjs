@@ -88,3 +88,11 @@ const contact={customer_details:{email:'returning@example.test'},collected_infor
 assert.equal((await complete({...delayed,...contact},{})).orderId,'pi_deferred');
 assert.equal(orders.find(o=>o.id==='pi_deferred').shipping.phone,phone.phone);
 console.log('PASS no-address session uses canonical amount and Stripe shipping collection; optional phone bound to session; paid delivery missing address cannot fulfill.');
+
+// No manual phone field means there is no separate delivery_phone write for a
+// fresh checkout. Fulfillment still records the complete shipping contact.
+kv.delete(`stripe:delivery-phone:${delayed.client_reference_id}`);
+const phoneFree = { ...delayed, ...contact, payment_intent: 'pi_deferred_no_phone' };
+assert.equal((await complete(phoneFree, {})).orderId, phoneFree.payment_intent);
+assert.equal(orders.find(o => o.id === phoneFree.payment_intent).shipping.phone, '');
+console.log('PASS deferred/card fulfillment without a phone.');

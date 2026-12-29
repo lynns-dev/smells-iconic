@@ -119,7 +119,7 @@ assert.equal(first.ui_mode, 'elements');
 assert.equal(first.customer_email, undefined);
 assert.equal(first.line_items[0].price_data.unit_amount, 2800);
 assert.equal(first.shipping_options[0].shipping_rate_data.fixed_amount.amount, 500);
-assert.equal(first.phone_number_collection.enabled, true);
+assert.equal(first.phone_number_collection.enabled, false, 'no store-requested phone collection in wallet checkout');
 assert.deepEqual(Array.from(first.shipping_address_collection.allowed_countries), ['US', 'PR']);
 assert.equal(first.allowed_payment_method_types, undefined, 'express session follows Dashboard');
 assert.equal(first.payment_method_types, undefined);
@@ -175,3 +175,10 @@ assert.equal(orders.length, 1, 'return and webhook do not double-record');
 retrievedSession = { ...retrievedSession, metadata: { origin: 'https://other.example.test' } };
 await assert.rejects(status(paid.id, {}), /belongs to another store/);
 console.log('PASS: Dashboard-driven methods; redirect contact guard; confirmed-only completion; pending/failed/expired return states.');
+
+// A wallet can supply a complete deliverable order without a phone. The
+// order ledger retains supplied numbers but must accept this blank value.
+const noPhone = { ...paid, payment_intent: 'pi_test_wallet_no_phone', customer_details: { email: 'wallet@example.test' } };
+assert.equal((await complete(noPhone, {})).orderId, 'pi_test_wallet_no_phone');
+assert.equal(orders.find(o => o.id === noPhone.payment_intent).shipping.phone, '');
+console.log('PASS wallet fulfillment without a phone.');
