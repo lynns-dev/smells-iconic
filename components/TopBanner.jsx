@@ -1,5 +1,6 @@
 import React from 'react';
 import { activePromo } from '../lib/promos';
+import { BOGO_ANNOUNCEMENT } from '../lib/newYearBogo';
 import { T } from '../lib/theme';
 
 // Thin reassurance strip above the nav on every storefront page: two
@@ -32,7 +33,7 @@ export default function TopBanner() {
   }, []);
   return (
     <>
-    {(promo?.type === 'bogo' || promo?.code === 'JINGLE15') && <div style={styles.promo}>{promo.banner}</div>}
+    {(promo?.type === 'bogo' || promo?.code === 'JINGLE15') && <div style={styles.promo}>{promo.type === 'bogo' ? BOGO_ANNOUNCEMENT : promo.banner}</div>}
     <div className="top-banner" style={styles.bar}>
       <div className="top-banner-item" style={styles.item}><ShipIcon /><span>Free Shipping Over $50</span></div>
       <div className="top-banner-item" style={styles.item}><ReturnIcon /><span>45-Day Money-Back Guarantee</span></div>
