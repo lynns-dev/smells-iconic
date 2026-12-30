@@ -1,3 +1,4 @@
+import { rememberPixelPaymentEmail } from '../lib/fbPixel';
 import { isRecoveryCode } from '../lib/checkoutRecoveryCode';
 import React from 'react';
 import { loadStripe } from '../lib/stripeJs';
@@ -222,6 +223,7 @@ export default function DeferredStripePayment({ getPayload, getBillingAddress, s
             email: current.email.trim(), shippingAddress: delivery, billingAddress,
           });
           if (result.type !== 'success' || !result.session?.id) throw new Error(result.error?.message || 'Payment could not complete. Please try again.');
+          rememberPixelPaymentEmail(result.session.id, current.email);
           window.location.assign(`/stripe-return?session_id=${encodeURIComponent(result.session.id)}`);
         } catch (err) {
           if (!closed) state.onError(err.message || 'Payment could not complete. Please try again.');

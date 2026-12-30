@@ -6,6 +6,7 @@ const require = createRequire(import.meta.url);
 const { transformSync } = require('next/dist/compiled/babel/core');
 const source = await fs.readFile('components/DeferredStripePayment.jsx', 'utf8');
 const { code } = transformSync(source, {filename:'DeferredStripePayment.jsx',babelrc:false,configFile:false,presets:[[require.resolve('next/babel'),{'preset-env':{modules:false,targets:{node:'current'}},'preset-react':{runtime:'classic'}}]]});
+const pixelMatches=[];
 let payload={amount:31,items:[{id:'p',price:28,quantity:1}],email:'',shipping:{},discountCode:'',freeShipping:false};
 let paymentMounts=0, destroys=0, payments=[], requests=[], phones=[], updates=[], options=[], ready, error;
 const props={getPayload:()=>payload,getBillingAddress:()=>payload.billing ?? payload.shipping,onReady:v=>{ready=v;},onError:v=>{error=v;},onBusy:v=>{props.disabled=v;},submitRef:{current:null},disabled:false};
@@ -33,7 +34,7 @@ const wallet=new vm.SourceTextModule(await fs.readFile('lib/stripeExpressCheckou
 await mod.link(spec=>{
   if(spec.includes('checkoutRecoveryCode')) return recovery;
   if(spec.includes('stripeExpressCheckout')) return wallet;
-  const values=spec.startsWith('@babel/runtime/')?{default:require('next/dist/compiled/'+spec)}:spec==='react'?{default:React}:spec.includes('stripeJs')?{loadStripe:async()=>{if(holdScript)await new Promise(resolve=>{scriptRelease=resolve;});return ()=>({initCheckoutElementsSdk:()=>sdk});}}:spec.includes('paymentFetch')?{paymentFetch:async(_url,o)=>{const data=JSON.parse(o.body);requestSignal=o.signal;requests.push(data);amount=Math.round(data.amount*100);return{ok:true,json:async()=>({clientSecret:'mock',deliveryReference:'test-ref',sessionId:'cs_test_mock'})};}}:spec.includes('experiments')?{exposedExperiments:()=>({})}:spec.includes('theme')?{T:{ink:'#000'}}:{getVisitorId:()=> 'test'};
+  const values=spec.startsWith('@babel/runtime/')?{default:require('next/dist/compiled/'+spec)}:spec.includes('fbPixel')?{rememberPixelPaymentEmail:(session,email)=>pixelMatches.push({session,email})}:spec==='react'?{default:React}:spec.includes('stripeJs')?{loadStripe:async()=>{if(holdScript)await new Promise(resolve=>{scriptRelease=resolve;});return ()=>({initCheckoutElementsSdk:()=>sdk});}}:spec.includes('paymentFetch')?{paymentFetch:async(_url,o)=>{const data=JSON.parse(o.body);requestSignal=o.signal;requests.push(data);amount=Math.round(data.amount*100);return{ok:true,json:async()=>({clientSecret:'mock',deliveryReference:'test-ref',sessionId:'cs_test_mock'})};}}:spec.includes('experiments')?{exposedExperiments:()=>({})}:spec.includes('theme')?{T:{ink:'#000'}}:{getVisitorId:()=> 'test'};
   return new vm.SyntheticModule(Object.keys(values),function(){for(const[k,v]of Object.entries(values))this.setExport(k,v);},{context});
 });
 await mod.evaluate();
@@ -67,7 +68,7 @@ assert.equal(payments[1].shippingAddress.address.postal_code,'00901');
 assert.equal(payments[1].billingAddress.address.postal_code,'12201');
 assert.equal(payments[1].billingAddress.name,undefined,'the cardholder name entered in Stripe must not be overwritten');
 assert.equal(phones[1].phone,'');
-assert.equal(redirect,'/stripe-return?session_id=cs_test_mock');
+assert.equal(redirect,'/stripe-return?session_id=cs_test_mock');assert.deepEqual(pixelMatches.at(-1),{session:'cs_test_mock',email:payload.email});
 payload={...payload,amount:26.80,discountCode:'SAVINGS'};
 await originalSubmit();assert.equal(payments.length,2,'stale total cannot be charged after changing the discount');
 await pump();assert.equal(requests.length,2);assert.equal(requests[1].amount,26.80);assert.equal(paymentMounts,2);assert.ok(destroys>=1);

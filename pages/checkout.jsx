@@ -31,7 +31,7 @@ import {
 import { useCart } from '../lib/useCart';
 import { useAllReviews } from '../lib/useReviews';
 import { tokenizeCard } from '../lib/qbPayments';
-import { fbTrack, generateEventId } from '../lib/fbPixel';
+import { fbTrack, generateEventId, refreshPixelIdentity, invalidatePixelIdentity } from '../lib/fbPixel';
 import { firstTimeToday, cartSignature } from '../lib/funnelTracking';
 import { getIdentity, rememberIdentity } from '../lib/identity';
 import { getStoredAttribution } from '../lib/attribution';
@@ -625,6 +625,7 @@ export default function CheckoutPage() {
   }, []);
 
   const handleIdentityBlur = () => {
+    refreshPixelIdentity(email);
     if (!email.trim() && !shipping.phone) return;
     rememberIdentity({ email, phone: shipping.phone });
     saveContact();
@@ -700,6 +701,7 @@ export default function CheckoutPage() {
   // Shared by the Square card form and every Apple Pay / Google Pay button.
   const completeSquareOrder = async (token, paymentMethodLabel, overrides = {}) => {
     const { email, shipping, cart, grandTotal } = { ...latestRef.current, ...overrides };
+    refreshPixelIdentity(email);
     rememberIdentity({ email, phone: shipping?.phone });
     const purchaseEventId = generateEventId();
     const res = await paymentFetch('/api/square-checkout', {
@@ -781,6 +783,7 @@ export default function CheckoutPage() {
         saveContact();
         trackCart('address');
       }
+      refreshPixelIdentity(email);
       await stripeSubmitRef.current?.();
       return;
     }
@@ -804,6 +807,7 @@ export default function CheckoutPage() {
       }
 
       // QuickBooks Payments backup — billing address is the shipping address.
+      refreshPixelIdentity(email);
       const purchaseEventId = generateEventId();
       const [expMonth, expYear] = card.expiry.split('/').map((s) => s.trim());
       const token = await tokenizeCard(
@@ -856,6 +860,7 @@ export default function CheckoutPage() {
   };
 
   const handlePaypalSuccess = async (result) => {
+    refreshPixelIdentity(email);
     await finishOrder({
       eventId: result.eventId,
       orderId: result.id,
@@ -924,7 +929,7 @@ export default function CheckoutPage() {
     const deliveryFields = <>
       <section aria-labelledby="checkout-contact" data-pay-section="delivery">
         <h1 id="checkout-contact" style={stepTitle} ref={singlePage ? undefined : stripeStepHeadingRef} tabIndex={singlePage ? undefined : -1}>Contact</h1>
-        <input type="email" placeholder="Email" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)}
+        <input type="email" placeholder="Email" aria-label="Email" value={email} onChange={(e) => { invalidatePixelIdentity(e.target.value); setEmail(e.target.value); }}
           onBlur={handleIdentityBlur} style={{ ...oneInput, marginTop: 12 }} autoComplete="email" required />
         {helpAt('delivery')}
         {(requestedMist || skipMistOffer) && (
@@ -1105,7 +1110,7 @@ export default function CheckoutPage() {
                     aria-label="Email"
                     placeholder="Email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => { invalidatePixelIdentity(e.target.value); setEmail(e.target.value); }}
                     onBlur={handleIdentityBlur}
                     style={bigInput}
                     autoComplete="email"
