@@ -1,3 +1,4 @@
+import { rememberPixelPaymentEmail } from '../lib/fbPixel';
 import { isRecoveryCode } from '../lib/checkoutRecoveryCode';
 import React from 'react';
 import { loadStripe } from '../lib/stripeJs';
@@ -164,6 +165,7 @@ export default function ExpressStripeCheckout({ amount, items, discountCode, fre
           const result = await actions.confirm({ expressCheckoutConfirmEvent: event, ...(confirmedEmail ? { email: confirmedEmail } : {}) });
           if (result.type === 'error') throw new Error(result.error.message);
           if (result.type !== 'success' || !result.session?.id) throw new Error('Could not verify this payment. Check your wallet before trying again.');
+          rememberPixelPaymentEmail(result.session.id, confirmedEmail || walletEmail);
           window.location.assign(`/stripe-return?session_id=${encodeURIComponent(result.session.id)}`);
         } catch (err) {
           event.paymentFailed?.({ reason: 'fail' });

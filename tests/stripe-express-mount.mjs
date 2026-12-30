@@ -11,6 +11,7 @@ const {code} = babel.transformFileSync('components/ExpressStripeCheckout.jsx', {
 async function pump() { for (let i = 0; i < 16; i++) await Promise.resolve(); }
 async function fixture({offerEmail, amount = 33, preparing = false} = {}) {
   let height = 8, frame, timers = new Map(), id = 0, slots = [], effects = [], cursor = 0, handlers, releaseStripe, failStripe, providerAmount = amount;
+  const pixelMatches=[];
   const counts = { api: 0, elements: 0, destroyed: 0, settled: 0, script: 0, confirm: 0 };
   let sharedStripe;
   const React = {
@@ -55,6 +56,7 @@ async function fixture({offerEmail, amount = 33, preparing = false} = {}) {
   const mod = new vm.SourceTextModule(code, {context});
   const fixtures = {
     react: {default: React},
+    fbPixel: {rememberPixelPaymentEmail:(session,email)=>pixelMatches.push({session,email})},
     stripeJs: {loadStripe: () => {
       if (sharedStripe) return sharedStripe;
       counts.script++;
@@ -104,7 +106,7 @@ async function fixture({offerEmail, amount = 33, preparing = false} = {}) {
     hit[1].f();
     await pump();
   }
-  return {counts, props, render, close, runTimer, height: n => height = n, handlers: () => handlers, providerAmount: n => providerAmount = n,
+  return {counts, pixelMatches, props, render, close, runTimer, height: n => height = n, handlers: () => handlers, providerAmount: n => providerAmount = n,
     release: async () => { releaseStripe(); await pump(); },
     fail: async () => { failStripe(); await pump(); }};
 }
@@ -124,8 +126,9 @@ qa.height(56);
 await qa.runTimer(60);
 assert.equal(qa.counts.settled, 1);
 assert.doesNotMatch(JSON.stringify(qa.render()), /Loading express options/);
-await qa.handlers().confirm({expressPaymentType:'amazon_pay'});
+await qa.handlers().confirm({expressPaymentType:'amazon_pay',billingDetails:{email:'wallet@example.test'}});
 assert.equal(qa.counts.confirm, 1);
+assert.deepEqual(qa.pixelMatches.at(-1),{session:'mock',email:'wallet@example.test'});
 qa.close();
 assert.equal(qa.counts.destroyed, 1);
 
