@@ -13,7 +13,7 @@ export default function PrivacyPolicy() {
     } else setNotice('Your browser did not save the preference. Browser privacy settings can also block tracking.');
   }
   return (
-    <PolicyLayout title="Privacy Policy" updated="November 2026">
+    <PolicyLayout title="Privacy Policy" updated="December 30, 2026">
       <p>
         This policy explains what information Smells Iconic ("we," "us") collects when you visit smellsiconic.com or place an
         order, how we use it, and the choices you have. By using this site, you agree to the collection and use of
