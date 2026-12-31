@@ -1,5 +1,6 @@
 import { SCENT_SUMMARIES, BABYGIRL_SCENT_STORY } from '../../lib/scentPresentation';
 import React from 'react';
+import { newYearBogoActive } from '../../lib/newYearBogo';
 import BabygirlLanding from '../../components/BabygirlLanding';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -99,8 +100,10 @@ export default function ProductPage({ product: catalogProduct }) {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [router.isReady, router.asPath, router.isFallback, product?.id, babygirlVariant, c.perfumeVariant]);
+  const [bogoActive,setBogoActive] = React.useState(false);
+  React.useEffect(() => { const refresh=()=>setBogoActive(newYearBogoActive()); refresh(); const timer=setInterval(refresh,60000); return ()=>clearInterval(timer); },[]);
   const [quantity, setQuantity] = React.useState(1);
-  const [openSection, setOpenSection] = React.useState('scent-story');
+  const [openSection, setOpenSection] = React.useState(null);
   const [openFaq, setOpenFaq] = React.useState(null);
   const images = React.useMemo(() => product?.images || [], [product]);
   const [activeImage, setActiveImage] = React.useState(images[0] || '');
@@ -178,6 +181,7 @@ export default function ProductPage({ product: catalogProduct }) {
   const toggleFaq = (i) => setOpenFaq((cur) => (cur === i ? null : i));
 
   const unitPrice = product.price;
+  const eligibleBogo = bogoActive && !product.archived && !['set','gift','gift-card'].includes(product.category) && !(product.originalPrice>unitPrice);
 
   const handleAdd = () => {
     c.add({ ...product, price: unitPrice }, quantity);
@@ -197,22 +201,23 @@ export default function ProductPage({ product: catalogProduct }) {
   if (product.id === 'babygirl' && babygirlVariant === 'landing') return <BabygirlLanding product={product} cart={c} quantity={quantity} setQuantity={setQuantity} onAdd={handleAdd} upsell={upsell} upsellInBag={upsellInBag} upsellDiscounted={upsellDiscounted} trio={trio} onAddTrio={handleAddTrio} reviewData={reviewData} reviewForm={reviewForm} setReviewForm={setReviewForm} onReviewSubmit={handleReviewSubmit} reviewSubmitting={reviewSubmitting} reviewError={reviewError} reviewSubmitted={reviewSubmitted} ingredients={INGREDIENTS} />;
 
   return (
-    <div>
+    <div className="airy-pdp">
       <Head>
         <title key="title">{`${product.name} — Smells Iconic`}</title>
       </Head>
       <Header cartCount={c.count} onCartClick={() => c.setOpen(true)} />
 
-      <section style={{ maxWidth: T.maxw, margin: '0 auto', padding: '22px 40px 0' }}>
-        <Link href="/shop" style={{ ...S.label, display: 'inline-block', marginBottom: 30 }}>← Back to shop</Link>
+      <section style={{ maxWidth: T.maxw, margin: '0 auto', padding: '22px clamp(18px,4.3vw,62px) 0' }}>
+        <Link href="/shop" style={{ ...S.label, display: 'inline-block', marginBottom: 30 }}>Shop / {product.category === 'body-mist' ? 'Body mists' : 'Collection'} / {product.name}</Link>
       </section>
 
       {/* MAIN */}
-      <section style={{ maxWidth: T.maxw, margin: '0 auto', padding: '0 40px 60px' }}>
+      <section style={{ maxWidth: T.maxw, margin: '0 auto', padding: '0 clamp(18px,4.3vw,62px) 76px' }}>
         <div className="pdp-grid" style={grid}>
           <div className="pdp-gallery" style={gallery}>
             <div className="pdp-main-image" style={imgSide}>
               {product.badge && !product.archived && <span style={imageBadge}>{product.badge}</span>}
+              {images.length > 1 && <span style={{...imageBadge,left:14,right:'auto',borderRadius:999}}>{String(activeImage===BABYGIRL_VIDEO ? images.length+1 : Math.max(1,images.indexOf(activeImage)+1)).padStart(2,'0')} / {String(images.length+(product.id==='babygirl'?1:0)).padStart(2,'0')}</span>}
               {product.id === 'babygirl' && activeImage === BABYGIRL_VIDEO ? (
                 <video
                   key={BABYGIRL_VIDEO}
@@ -261,7 +266,18 @@ export default function ProductPage({ product: catalogProduct }) {
             )}
           </div>
 
-          <div style={infoCol}>
+          <div className="pdp-info" style={infoCol}>
+            <p style={{...S.label,marginBottom:16}}>{product.category === 'body-mist' ? 'Body mist / the fragrance archive' : 'The fragrance archive'}</p>
+            <h1 style={pdpTitle}>{product.category === 'body-mist' ? product.name.replace(/ Body Mist$/i, '') + '.' : product.name}</h1>
+            <div style={pdpPrice}>
+              <span>${unitPrice}
+              {product.originalPrice > unitPrice && <s style={{ fontSize: 16, color: T.soft, marginLeft: 8 }}>${product.originalPrice}</s>}
+              </span><span style={{ fontFamily: T.sans, fontWeight:400,fontSize: 13, color: T.soft }}>{product.size}</span>
+            </div>
+
+            <div style={pdpTagline}>{product.tagline}</div>
+            {!isPerfume && <p style={pdpValueProp}>{SCENT_SUMMARIES[product.id] || VALUE_PROP}</p>}
+            {!SCENT_SUMMARIES[product.id] && <p style={pdpDesc}>{product.description}</p>}
             <a href="#reviews" style={pdpRating}>
               {reviewData.count > 0 ? (
                 <>
@@ -272,17 +288,6 @@ export default function ProductPage({ product: catalogProduct }) {
                 'Be the first to review'
               )}
             </a>
-            <h1 style={pdpTitle}>{product.name}</h1>
-            {!isPerfume && <p style={pdpValueProp}>{SCENT_SUMMARIES[product.id] || VALUE_PROP}</p>}
-            <div style={pdpTagline}>{product.tagline}</div>
-            {!SCENT_SUMMARIES[product.id] && <p style={pdpDesc}>{product.description}</p>}
-
-            <div style={pdpPrice}>
-              ${unitPrice}
-              {product.originalPrice > unitPrice && <s style={{ fontSize: 16, color: T.soft, marginLeft: 8 }}>${product.originalPrice}</s>}
-              {' '}<span style={{ fontSize: 14, color: T.soft }}>· {product.size}</span>
-            </div>
-
             {isPerfume && (
               <div style={proofBox}>
                 <p style={{ ...S.label, margin: '0 0 6px' }}>A little bottle with a lot to say.</p>
@@ -321,6 +326,7 @@ export default function ProductPage({ product: catalogProduct }) {
               </div>
             )}
 
+            {eligibleBogo && <div style={{...proofBox,background:T.panel,margin:'24px 0',padding:'18px'}}><strong style={{fontSize:13}}>BUY ONE, GET ONE 50% OFF</strong><p style={{fontSize:13,marginTop:3}}>Automatic · Ends 1/4 · No extra codes</p></div>}
             {product.broughtBack && <p style={{fontSize:14,lineHeight:1.6,margin:'0 0 18px',fontWeight:600}}>Back by popular demand. You asked, we listened — Ginger Crème is back after 50 bring-it-back votes.</p>}
             {product.archived ? (
               <BringBackButton product={product} style={{ marginBottom: 20 }} />
@@ -331,12 +337,43 @@ export default function ProductPage({ product: catalogProduct }) {
                   <span style={qtyValue}>{quantity}</span>
                   <button onClick={() => setQuantity((q) => q + 1)} style={qtyBtn} aria-label="Increase quantity">+</button>
                 </div>
-                <button type="button" className="pdp-add" style={{ ...S.btnFill, justifyContent: 'center' }} onClick={handleAdd}>Add to bag</button>
+                <button type="button" className="pdp-add" style={{ ...S.btnFill, justifyContent: 'center' }} onClick={handleAdd}>Add to bag — ${unitPrice}</button>
               </div>
             )}
 
             <div style={badgeRow}>Ships in 2–4 days · 45-day guarantee + free returns{!isPerfume && ' · Vegan-friendly · Cruelty-free'}</div>
 
+            <div style={{ marginTop: 24 }}>
+              {product.notes && (
+                <AccordionRow title="Scent story" open={openSection === 'scent-story'} onToggle={() => toggleSection('scent-story')}>
+                  {Object.entries(product.notes).map(([k, v]) => (
+                    <div key={k} style={noteRow}>
+                      <span style={noteKey}>{k}</span>
+                      <ul style={noteList}>
+                        {v.split('·').map((item, i) => (
+                          <li key={i} style={noteListItem}>{item.trim()}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </AccordionRow>
+              )}
+              <AccordionRow title="How to use" open={openSection === 'how-to-use'} onToggle={() => toggleSection('how-to-use')}>
+                {(product.howToUse || HOW_TO_USE).map(([h, p], i) => (
+                  <div key={i} style={{ marginBottom: i < (product.howToUse || HOW_TO_USE).length - 1 ? 18 : 0 }}>
+                    <div style={{ fontFamily: T.display, fontWeight: 300, fontSize: 17, marginBottom: 4 }}>{h}</div>
+                    <p style={{ fontSize: 13, color: T.soft, margin: 0 }}>{p}</p>
+                  </div>
+                ))}
+              </AccordionRow>
+              {/* ingredients: null hides this until the list is confirmed. */}
+              {product.ingredients !== null && (
+                <AccordionRow title="Ingredients" open={openSection === 'ingredients'} onToggle={() => toggleSection('ingredients')}>
+                  <p style={{ fontSize: 14, color: T.soft, margin: 0 }}>{product.ingredients || INGREDIENTS}</p>
+                </AccordionRow>
+              )}
+              <AccordionRow title="Shipping & returns" open={openSection === 'shipping'} onToggle={() => toggleSection('shipping')}><p style={{fontSize:14,color:T.soft}}>Read our <Link href="/shipping" style={{textDecoration:'underline'}}>shipping policy</Link> and <Link href="/returns" style={{textDecoration:'underline'}}>return policy</Link>.</p></AccordionRow>
+            </div>
             {upsell && (
               <div style={trioCard}>
                 <div style={trioVisual}><ProductVisual id={upsell.id} images={thumbImages(upsell)} alt={upsell.name} width={54} /></div>
@@ -376,51 +413,22 @@ export default function ProductPage({ product: catalogProduct }) {
               </div>
             )}
 
-            <div style={{ marginTop: 24 }}>
-              {product.notes && (
-                <AccordionRow title="Scent story" open={openSection === 'scent-story'} onToggle={() => toggleSection('scent-story')}>
-                  {Object.entries(product.notes).map(([k, v]) => (
-                    <div key={k} style={noteRow}>
-                      <span style={noteKey}>{k}</span>
-                      <ul style={noteList}>
-                        {v.split('·').map((item, i) => (
-                          <li key={i} style={noteListItem}>{item.trim()}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </AccordionRow>
-              )}
-              <AccordionRow title="How to use" open={openSection === 'how-to-use'} onToggle={() => toggleSection('how-to-use')}>
-                {(product.howToUse || HOW_TO_USE).map(([h, p], i) => (
-                  <div key={i} style={{ marginBottom: i < (product.howToUse || HOW_TO_USE).length - 1 ? 18 : 0 }}>
-                    <div style={{ fontFamily: T.display, fontWeight: 300, fontSize: 17, marginBottom: 4 }}>{h}</div>
-                    <p style={{ fontSize: 13, color: T.soft, margin: 0 }}>{p}</p>
-                  </div>
-                ))}
-              </AccordionRow>
-              {/* ingredients: null hides this until the list is confirmed. */}
-              {product.ingredients !== null && (
-                <AccordionRow title="Ingredients" open={openSection === 'ingredients'} onToggle={() => toggleSection('ingredients')}>
-                  <p style={{ fontSize: 14, color: T.soft, margin: 0 }}>{product.ingredients || INGREDIENTS}</p>
-                </AccordionRow>
-              )}
-            </div>
           </div>
         </div>
       </section>
+      {product.notes && images.length>2 && <section style={{...S.wrap,paddingBottom:80}}><h2 style={{...S.h2,marginBottom:28}}>What it smells like.</h2><div className="scent-editorial"><img alt={product.name+' campaign photography'} src={images[images.length-1]} loading="lazy"/><div className="scent-editorial-notes">{Object.entries(product.notes).map(([k,v])=><div key={k} style={{...noteRow,padding:'18px 0'}}><p style={S.label}>{k}</p><p style={{fontSize:20,fontWeight:600,marginTop:8}}>{v}</p></div>)}</div><img alt={product.name+' product photography'} src={images[2]} loading="lazy"/></div></section>}
 
       {/* NARRATIVE — dark pull quote */}
-      <section style={{ ...narrowBand, background: T.ink, borderTop: `1px solid ${T.line}` }}>
+      <section style={{ ...narrowBand, background: T.panel, borderTop: `1px solid ${T.line}` }}>
         <div style={narrowWrap}>
-          <p style={{ ...S.label, color: 'rgba(251,245,241,0.6)' }}>The scent, in full</p>
-          <h2 style={{ ...narrativeHeadline, color: T.white }}>{product.id.startsWith('babygirl') ? 'Soft, Milky, Musky.' : 'Smell like your favorite obsession.'}</h2>
-          <p style={{ ...narrativeBody, color: 'rgba(251,245,241,0.82)' }}>{product.id.startsWith('babygirl') ? BABYGIRL_SCENT_STORY : product.longDescription}</p>
+          <p style={{ ...S.label, color: T.soft }}>The scent, in full</p>
+          <h2 style={{ ...narrativeHeadline, color: T.ink }}>{product.id.startsWith('babygirl') ? 'Soft, Milky, Musky.' : 'Smell like your favorite obsession.'}</h2>
+          <p style={{ ...narrativeBody, color: T.ink }}>{product.id.startsWith('babygirl') ? BABYGIRL_SCENT_STORY : product.longDescription}</p>
           <div className="narrative-features" style={featureRow}>
             {BRAND_FEATURES.map(([title, copy]) => (
               <div key={title} style={featureItem}>
-                <div style={{ ...featureTitle, color: T.white }}>{title}</div>
-                <div style={{ ...featureCopy, color: 'rgba(251,245,241,0.65)' }}>{copy}</div>
+                <div style={{ ...featureTitle, color: T.ink }}>{title}</div>
+                <div style={{ ...featureCopy, color: T.soft }}>{copy}</div>
               </div>
             ))}
           </div>
@@ -569,6 +577,7 @@ export default function ProductPage({ product: catalogProduct }) {
       <Marquee />
       <Footer />
 
+      {!product.archived && !c.open && <div className="mobile-buy" aria-label="Quick purchase"><span>{product.name} · ${unitPrice}</span><button type="button" onClick={handleAdd} style={{...S.btnFill,justifyContent:'center'}}>Add to bag</button></div>}
       <CartDrawer {...c} onClose={() => c.setOpen(false)} />
 
       <style jsx>{`
@@ -581,19 +590,33 @@ export default function ProductPage({ product: catalogProduct }) {
         }
         .pdp-add { flex: 1; }
         @media (max-width: 760px) {
-          .pdp-add { flex: 0 0 100%; width: 100%; min-height: 52px; }
+          .pdp-add { flex: 1; min-width: 140px; min-height: 52px; }
         }
-        .pdp-grid { grid-template-columns: 1fr 1fr; }
+        .pdp-grid { grid-template-columns: minmax(0,1.1fr) minmax(0,.9fr); }
+        .pdp-gallery { flex-direction:column; min-width:0; }
+        .scent-editorial {display:grid;grid-template-columns:1fr 1.1fr 1fr;gap:20px;}
+        .scent-editorial img {width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;border-radius:20px;}
+        .scent-editorial-notes {padding:20px 28px;background:${T.panel};border:1px solid ${T.line};border-radius:20px;}
+        .mobile-buy { display:none; }
         .related-grid { grid-template-columns: repeat(4, 1fr); }
         .related-item:nth-child(n + 2) { border-left: 1px solid ${T.line}; }
         .reel-track { scroll-snap-type: x mandatory; }
         .reel-item { scroll-snap-align: start; flex: 0 0 22%; }
-        .thumb-col { flex-direction: column; }
+        .thumb-col { flex-direction:row; overflow-x:auto; padding-bottom:6px; }
         @media (max-width: 860px) {
           .reel-item { flex: 0 0 calc((100% - 40px) / 3); }
         }
         @media (max-width: 680px) {
-          .pdp-grid { grid-template-columns: 1fr; }
+          .pdp-grid { grid-template-columns: minmax(0,1fr); gap:32px !important; }
+          .pdp-info { position:static !important; }
+          .scent-editorial {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+          .scent-editorial img:last-child {display:none;}
+          .scent-editorial-notes {padding:12px;}
+          .scent-editorial-notes p {font-size:12px !important;line-height:1.45;}
+          .mobile-buy {display:flex;position:fixed;z-index:90;bottom:0;left:0;right:0;background:${T.paper};border-top:1px solid ${T.line};padding:10px 16px calc(10px + env(safe-area-inset-bottom));align-items:center;gap:12px;font-size:12px;}
+          .mobile-buy span {flex:1;line-height:1.3;}
+          .mobile-buy button {flex:1;white-space:nowrap;}
+          .airy-pdp {padding-bottom:78px;}
           .pdp-gallery { flex-direction: column; }
           .pdp-main-image { flex: none !important; width: 100%; box-sizing: border-box; }
           .thumb-col { flex-direction: row; }
@@ -606,16 +629,16 @@ export default function ProductPage({ product: catalogProduct }) {
   );
 }
 
-const grid = { display: 'grid', gap: 60, alignItems: 'start' };
+const grid = { display: 'grid', gap: 64, alignItems: 'start' };
 const gallery = { display: 'flex', gap: 14 };
-const imgSide = { position: 'relative', background: T.paper, aspectRatio: '1/1', display: 'flex', alignItems: 'center', justifyContent: 'center', border: `1px solid ${T.line}`, overflow: 'hidden', flex: 1, minWidth: 0 };
+const imgSide = { position: 'relative', borderRadius:20, background: T.paper, aspectRatio: '1/1', display: 'flex', alignItems: 'center', justifyContent: 'center', border: `1px solid ${T.line}`, overflow: 'hidden', flex: 1, minWidth: 0 };
 const imageBadge = {
   position: 'absolute', top: 14, right: 14, fontSize: 9, letterSpacing: '0.18em', textTransform: 'uppercase',
   color: T.ink, background: 'rgba(251,245,241,0.92)', padding: '6px 10px', zIndex: 1, fontFamily: T.sans,
 };
 const thumbCol = { display: 'flex', gap: 10, flexShrink: 0 };
-const thumbBtn = { width: 64, height: 64, padding: 0, border: '1px solid', cursor: 'pointer', overflow: 'hidden', background: 'none', flexShrink: 0 };
-const infoCol = { position: 'sticky', top: 110 };
+const thumbBtn = { width: 78, height: 78, borderRadius:10, padding: 0, border: '1px solid', cursor: 'pointer', overflow: 'hidden', background: 'none', flexShrink: 0 };
+const infoCol = { minWidth:0 };
 const pdpRating = {
   display: 'flex', alignItems: 'center', gap: 9, fontSize: 12, color: T.soft, marginBottom: 14,
   fontFamily: T.sans, width: 'fit-content', borderBottom: `1px solid ${T.line}`, paddingBottom: 2,
@@ -623,19 +646,19 @@ const pdpRating = {
 // Brand value proposition, shown under every product's title.
 const VALUE_PROP = 'Scents inspired by the places, flavors and culture you’re obsessed with, in small-batch body mists made to collect.';
 const pdpValueProp = { fontSize: 15, lineHeight: 1.55, color: T.ink, maxWidth: '44ch', margin: '0 0 14px' };
-const pdpTitle = { fontFamily: T.display, fontWeight: 300, fontSize: 'clamp(26px,2.7vw,36px)', lineHeight: 1.15, marginBottom: 10 };
-const pdpTagline = { fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: T.soft, marginBottom: 14 };
+const pdpTitle = { fontFamily: T.display, fontWeight: 700, fontSize: 'clamp(38px,4vw,62px)', lineHeight: 1.15, marginBottom: 10 };
+const pdpTagline = { fontSize: 18, fontWeight:600, color: T.ink, marginBottom: 16, textTransform:'capitalize' };
 const pdpDesc = { fontSize: 15, color: '#4a453c', maxWidth: '46ch', marginBottom: 22, lineHeight: 1.6 };
-const pdpPrice = { fontFamily: T.display, fontWeight: 300, fontSize: 28, marginBottom: 22 };
-const qtyWrap = { display: 'flex', alignItems: 'center', border: `1px solid ${T.line}`, height: 48 };
+const pdpPrice = { fontFamily: T.display, fontWeight: 650, fontSize: 25, marginBottom: 28, display:'flex',flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',gap:12 };
+const qtyWrap = { display: 'flex', alignItems: 'center', border: `1px solid ${T.line}`, borderRadius:999, height: 48 };
 const qtyBtn = { width: 40, height: '100%', border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 15, color: T.ink };
 const qtyValue = { width: 30, textAlign: 'center', fontSize: 13 };
-const proofBox = { border: `1px solid ${T.line}`, background: T.paper, padding: '12px 14px', marginBottom: 16 };
+const proofBox = { border: `1px solid ${T.line}`, background: T.panel, borderRadius:14, padding: '12px 14px', marginBottom: 16 };
 const badgeRow = { fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: T.soft, marginTop: 4 };
 
 const trioCard = {
   display: 'flex', alignItems: 'center', gap: 14, border: `1px solid ${T.line}`,
-  padding: '16px', marginTop: 24,
+  padding: '16px', borderRadius:14, marginTop: 24,
 };
 const trioVisual = { width: 54, height: 54, flexShrink: 0, overflow: 'hidden', background: T.paper };
 const trioAddBtn = {
@@ -643,16 +666,16 @@ const trioAddBtn = {
   borderBottom: `1px solid ${T.ink}`, padding: '0 0 4px', cursor: 'pointer', fontFamily: T.sans,
 };
 
-const band = { padding: '64px 0' };
+const band = { padding: 'clamp(64px,7vw,100px) 0' };
 const UGC_PHOTOS = [
   { src: '/images/si-ugc-1.webp', alt: 'Holding a bottle of Babygirl body mist' },
   { src: '/images/si-ugc-2.webp', alt: 'Babygirl body mist on the floor beside a cream handbag' },
   { src: '/images/si-ugc-3.webp', alt: 'Lying in the grass with a bottle of Babygirl' },
 ];
 const ugcGrid = { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 16, marginTop: 32 };
-const ugcItem = { aspectRatio: '9/16', overflow: 'hidden', background: T.paper, minWidth: 0 };
-const narrowBand = { padding: '48px 0' };
-const narrowWrap = { maxWidth: 720, margin: '0 auto', padding: '0 40px' };
+const ugcItem = { aspectRatio: '9/16', borderRadius:20, overflow: 'hidden', background: T.paper, minWidth: 0 };
+const narrowBand = { padding: 'clamp(64px,7vw,100px) 0' };
+const narrowWrap = { maxWidth: 720, margin: '0 auto', padding: '0 clamp(18px,4.3vw,62px)' };
 const narrativeHeadline = { fontFamily: T.display, fontWeight: 400, fontSize: 'clamp(28px,3.4vw,40px)', lineHeight: 1.1, margin: '14px 0 0' };
 const narrativeBody = { fontSize: 16, lineHeight: 1.7, margin: '16px 0 0', maxWidth: '58ch' };
 // Brand promises shown under the narrative on every product page.
@@ -661,13 +684,13 @@ const BRAND_FEATURES = [
   ['Inspired by the culture', 'Places, flavors and moments you can’t stop thinking about.'],
   ['Made to collect', 'Every scent is a numbered drop in the archive.'],
 ];
-const featureRow = { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 24, marginTop: 32, paddingTop: 24, borderTop: '1px solid rgba(251,245,241,0.18)' };
+const featureRow = { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 24, marginTop: 32, paddingTop: 24, borderTop: `1px solid ${T.line}` };
 const featureItem = { minWidth: 0 };
 const featureTitle = { fontFamily: T.display, fontSize: 15, letterSpacing: '0.02em' };
 const featureCopy = { fontSize: 13, lineHeight: 1.5, marginTop: 6 };
 
 const accordionRow = { borderBottom: `1px solid ${T.line}` };
-const accordionHeader = { width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 0', background: 'none', border: 'none', cursor: 'pointer', fontFamily: T.sans, fontSize: 12, letterSpacing: '0.1em', textTransform: 'uppercase', color: T.ink, textAlign: 'left' };
+const accordionHeader = { width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 0', background: 'none', border: 'none', cursor: 'pointer', fontFamily: T.sans, fontSize: 14, fontWeight:600, letterSpacing: '0', textTransform: 'none', color: T.ink, textAlign: 'left' };
 const accordionIcon = { fontSize: 16, color: T.soft, fontFamily: T.display };
 const accordionBody = { overflow: 'hidden', transition: 'max-height 0.35s ease, opacity 0.3s ease, padding-bottom 0.35s ease' };
 
@@ -693,7 +716,7 @@ const reviewTextarea = {
 
 const relatedGrid = { display: 'grid', marginTop: 50, border: `1px solid ${T.line}` };
 const relatedCard = { textAlign: 'center', display: 'block', textDecoration: 'none', color: 'inherit' };
-const relatedImg = { aspectRatio: '1/1', display: 'block', width: '100%', overflow: 'hidden' };
+const relatedImg = { aspectRatio: '1/1', borderRadius:20, display: 'block', width: '100%', overflow: 'hidden' };
 const relatedText = { padding: '16px 20px 40px' };
 
 const reelTrack = { display: 'flex', gap: 20, overflowX: 'auto', marginTop: 44, paddingBottom: 6 };
