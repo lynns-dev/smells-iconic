@@ -37,13 +37,13 @@ export default function ShopPage() {
         </div>
       </section>
 
-      <section className="collection-products" style={{ ...S.wrap, padding: '50px 0 64px' }}>
+      <section className="collection-products" style={{ ...S.wrap, padding: '64px clamp(18px,4.3vw,62px) 96px' }}>
         <div className="shop-grid two-columns" style={grid}>
           {archivedLast(PRODUCTS.filter((p) => p.id !== 'the-archive-trio' && (p.id !== BABYGIRL_PERFUME_ID || c.perfumeVariant)).map(c.resolveProduct)).map((p) => (
             <div key={p.id} className="collection-card" style={card}>
               <Link href={`/product/${p.id}`} className="collection-image" style={imgWrap}>
                 {p.badge && !p.archived && <span className="collection-badge" style={badge}>{p.badge}</span>}
-                <ProductVisual id={p.id} images={p.images} alt={p.name} width={120} framing="catalog" />
+                <ProductVisual id={p.id} images={p.images} alt={p.name} width={120} />
                 {p.archived && <ArchivedX />}
               </Link>
               <div className="collection-card-text" style={cardText}>
@@ -102,11 +102,11 @@ export default function ShopPage() {
 // White banner, black text.
 const banner = {
   position: 'relative', minHeight: 190, display: 'flex', alignItems: 'center', justifyContent: 'center',
-  background: '#FFFFFF', borderBottom: `1px solid ${T.line}`,
+  background: T.paper, borderBottom: `1px solid ${T.line}`,
 };
-const grid = { display: 'grid', gap: 28 };
+const grid = { display: 'grid', gap: 40 };
 const card = { textAlign: 'left' };
 const badge = { position: 'absolute', top: 14, right: 14, fontSize: 9, letterSpacing: '0.18em', textTransform: 'uppercase', color: T.ink, background: 'rgba(251,245,241,0.92)', padding: '6px 10px', zIndex: 1 };
-const imgWrap = { position: 'relative', aspectRatio: '1/1', display: 'block', overflow: 'hidden', width: '100%' };
+const imgWrap = { position: 'relative', aspectRatio: '1/1', borderRadius:20, display: 'block', overflow: 'hidden', width: '100%' };
 const cardText = { padding: '16px 0 0', textAlign:'left' };
 const ratingRow = { display: 'inline-flex', minHeight: 24, textDecoration: 'none', alignItems: 'center', justifyContent: 'flex-start', gap: 6, fontSize: 12, color: T.soft, marginTop: 8, fontFamily: T.sans };
