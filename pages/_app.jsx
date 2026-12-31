@@ -200,11 +200,12 @@ export default function App({ Component, pageProps }) {
         )}
       </Head>
       <Tracking />
-      <div key={router.asPath} className="page-fade"
+      <div key={router.asPath} className={`page-fade ${router.pathname.startsWith('/admin') || ['/checkout','/success','/stripe-return','/birthday'].includes(router.pathname) ? '' : 'storefront-ivory'}`}
         data-clarity-mask={canRecordClarityUrl(router.asPath, 'https://www.smellsiconic.com') ? undefined : 'true'}>
         <Component {...pageProps} />
       </div>
       <style jsx global>{`
+        .storefront-ivory { background: #F8F7F0; min-height: 100vh; }
         .page-fade {
           animation: page-fade-in 0.28s ease both;
         }
