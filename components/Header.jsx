@@ -18,15 +18,15 @@ export default function Header({ cartCount = 0, onCartClick, overlay = false, sc
       style={{
         ...styles.header,
         position: overlay ? (scrolled ? 'fixed' : 'absolute') : 'sticky',
-        background: transparent ? 'transparent' : 'rgba(255,255,255,0.95)',
+        background: transparent ? 'transparent' : 'rgba(248,247,240,0.97)',
         backdropFilter: transparent ? 'none' : 'blur(10px)',
         borderBottom: transparent ? '1px solid transparent' : `1px solid ${T.line}`,
         transition: 'background .35s ease, border-color .35s ease',
       }}
     >
       <TopBanner />
-      <div style={styles.nav}>
-        <div style={styles.side}>
+      <div className="airy-nav" style={styles.nav}>
+        <div className="airy-links" style={styles.side}>
           <div className="desktop-links" style={styles.desktopLinks}>
             <Link href="/shop" style={{ ...styles.navLink, color: linkColor, opacity: active('/shop') ? 1 : 0.7 }}>Shop</Link>
             <a href="/#notes" style={{ ...styles.navLink, color: linkColor }}>Scent</a>
@@ -43,10 +43,10 @@ export default function Header({ cartCount = 0, onCartClick, overlay = false, sc
             <span style={{ ...styles.hamburgerLine, background: linkColor }} />
           </button>
         </div>
-        <Link href="/" style={{ ...styles.logoLink, ...styles.wordmark, color: linkColor }}>
+        <Link className="airy-wordmark" href="/" style={{ ...styles.logoLink, ...styles.wordmark, color: linkColor }}>
           SMELLS — ICONIC
         </Link>
-        <div style={{ ...styles.side, justifyContent: 'flex-end' }}>
+        <div className="airy-cart" style={{ ...styles.side, justifyContent: 'flex-end' }}>
           <a href="/#reviews" className="reviews-link" style={{ ...styles.navLink, color: linkColor }}>Reviews</a>
           <button onClick={onCartClick} style={{ ...styles.cartBtn, color: linkColor }} aria-label="Open cart">
             Cart{cartCount > 0 ? ` (${cartCount})` : ''}
@@ -64,11 +64,18 @@ export default function Header({ cartCount = 0, onCartClick, overlay = false, sc
 
       <style jsx>{`
         .desktop-links { display: flex; }
+        .airy-nav :global(.airy-wordmark) {order:-1;flex:1;}
+        .airy-links {justify-content:center;}
+        .airy-cart {flex:1;}
         .hamburger-btn { display: none; }
         @media (max-width: 680px) {
           .desktop-links { display: none; }
           .hamburger-btn { display: flex; }
           .reviews-link { display: none; }
+          .airy-nav :global(.airy-wordmark) {order:0;flex:0 0 auto;}
+          .airy-links {justify-content:flex-start;}
+          .airy-nav {gap:12px;}
+          header { min-width: 0; }
         }
       `}</style>
     </header>
@@ -80,7 +87,7 @@ const styles = {
     top: 0, left: 0, right: 0, zIndex: 100,
   },
   nav: {
-    maxWidth: T.maxw, margin: '0 auto', padding: '14px 40px',
+    maxWidth: T.maxw, margin: '0 auto', padding: '23px clamp(18px,4.3vw,62px)',
     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
   },
   side: { display: 'flex', gap: 30, flex: 1, alignItems: 'center' },
@@ -100,12 +107,12 @@ const styles = {
   },
   logoLink: { flex: '0 0 auto' },
   wordmark: {
-    fontFamily: T.display, fontSize: 15, letterSpacing: '0.01em', whiteSpace: 'nowrap',
+    fontFamily: T.wordmark, fontSize: 'clamp(16px,2.1vw,26px)', letterSpacing: '0.01em', whiteSpace: 'nowrap',
     transition: 'color .35s ease',
   },
   mobileMenu: {
     position: 'absolute', top: '100%', left: 0, right: 0,
-    background: T.white, borderBottom: `1px solid ${T.line}`,
+    background: T.paper, borderBottom: `1px solid ${T.line}`,
     display: 'flex', flexDirection: 'column', padding: '20px 40px', gap: 20,
   },
   mobileMenuLink: {

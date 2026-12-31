@@ -49,10 +49,10 @@ export default function TopBanner() {
 }
 
 const styles = {
-  promo: { background: '#b91628', color: '#fff', textAlign: 'center', padding: '8px 12px', fontSize: 12, fontWeight: 700, fontFamily: T.sans, letterSpacing: '0.08em' },
+  promo: { background: T.panel, color: T.ink, textAlign: 'center', padding: '8px 12px', fontSize: 12, fontWeight: 700, fontFamily: T.sans, letterSpacing: '0.02em' },
   bar: {
     display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 40, alignItems: 'center',
-    background: T.ink, color: T.white, padding: '9px 40px',
+    background: T.paper, color: T.ink, padding: '8px 40px', borderBottom: ` 1px solid ${T.line}`,
   },
   item: {
     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
