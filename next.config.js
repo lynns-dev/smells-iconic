@@ -29,7 +29,7 @@ const nextConfig = {
   // pages/api/apple-pay-domain-verification.js for why).
   // Admin data is always fetched fresh, never from a browser or CDN cache.
   async headers() {
-    return [{ source: '/api/admin/:path*', headers: [{ key: 'Cache-Control', value: 'no-store' }] }];
+    return [{ source: '/api/admin/:path*', headers: [{ key: 'Cache-Control', value: 'no-store' }] }, ...['/stripe-return','/afterpay/return','/success'].map(source => ({ source, headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] }))];
   },
   async rewrites() {
     return [

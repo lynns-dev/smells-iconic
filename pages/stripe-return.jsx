@@ -13,6 +13,9 @@ export default function StripeReturn() {
     async function check() {
       try { const response = await fetch(`/api/stripe/status?session_id=${encodeURIComponent(router.query.session_id || '')}`); const data = await response.json(); if (cancelled) return;
         if (response.ok && data.state === 'paid' && data.purchase) {
+          // The status request has verified the paid session. Clean the address
+          // before any Pixel initialization/event, without redirecting again.
+          window.history.replaceState(window.history.state, '', '/stripe-return');
           consumePixelPaymentEmail(router.query.session_id);
           trackVerifiedPurchase(data.purchase);
           try { sessionStorage.setItem('si-purchase', JSON.stringify(data.purchase)); } catch { /* Storage must not block a paid order. */ }

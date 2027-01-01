@@ -84,6 +84,7 @@ export default async function handler(req, res) {
         processor: 'stripe',
         sessionId: intent.metadata?.sessionId || undefined,
         browser: {
+          adsConsentId: intent.metadata?.adsConsentId || null,
           clientIp: intent.metadata?.clientIp || null,
           userAgent: intent.metadata?.userAgent || null,
           fbp: intent.metadata?.fbp || null,

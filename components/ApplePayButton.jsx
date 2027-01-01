@@ -1,3 +1,5 @@
+import { getSessionId } from '../lib/session';
+import { adsConsentId } from '../lib/adsPreference';
 import React from 'react';
 import { generateEventId } from '../lib/fbPixel';
 import { loadPaypalSdk } from '../lib/paypalSdk';
@@ -102,7 +104,7 @@ export default function ApplePayButton({ amount, items, url, disabled, onSuccess
             body: JSON.stringify({
               orderId: orderData.id,
               items: stateRef.current.items,
-              eventId,
+              eventId, sessionId: getSessionId(), adsConsentId: adsConsentId(),
               url: stateRef.current.url,
               paymentMethod: 'Apple Pay',
             }),

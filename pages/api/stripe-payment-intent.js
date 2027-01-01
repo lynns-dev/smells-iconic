@@ -67,6 +67,7 @@ export default async function handler(req, res) {
         // shopper's — their match data for Meta is saved here instead.
         email: (email || '').slice(0, 500),
         sessionId: (sessionId || '').slice(0, 100),
+        adsConsentId: browser.adsConsentId || '',
         clientIp: browser.clientIp || '',
         userAgent: (browser.userAgent || '').slice(0, 500),
         fbp: (browser.fbp || '').slice(0, 500),

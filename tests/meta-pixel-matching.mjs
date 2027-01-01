@@ -2,21 +2,22 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+const adsSource = fs.readFileSync('lib/adsPreference.js', 'utf8');
 const pixelSource = fs.readFileSync('lib/fbPixel.js', 'utf8');
 const sessionSource = fs.readFileSync('lib/session.js', 'utf8');
 const purchaseSource = fs.readFileSync('lib/browserPurchase.js','utf8');
 const checkout = fs.readFileSync('pages/checkout.jsx','utf8');
 const privacy = fs.readFileSync('pages/privacy.jsx','utf8');
-function setup({gpc=false,dnt='0',optedOut=false,path='/checkout',sharedStorage=undefined,sharedSession=undefined}={}) {
-  const storage = sharedStorage || new Map(optedOut ? [['si-browser-ads-opt-out','1']] : []);
+function setup({gpc=false,dnt='0',optedOut=false,unknown=false,search='',path='/checkout',sharedStorage=undefined,sharedSession=undefined}={}) {
+  const storage = sharedStorage || new Map(unknown ? [] : [['si-browser-ads-opt-out',optedOut?'1':'0'],['si-meta-ads-grant','12345678-1234-4abc-8abc-123456789abc']]);
   storage.set('si-identity',JSON.stringify({email:'stale@example.invalid',phone:'15555550123'}));
   const session = sharedSession || new Map();
   const get = m=>({getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)});
-  const window={location:{hostname:'www.smellsiconic.com',pathname:path},navigator:{globalPrivacyControl:gpc,doNotTrack:dnt},localStorage:get(storage),sessionStorage:get(session)};
+  const window={location:{hostname:'www.smellsiconic.com',pathname:path,search},navigator:{globalPrivacyControl:gpc,doNotTrack:dnt},localStorage:get(storage),sessionStorage:get(session), crypto:{randomUUID:()=> '12345678-1234-4abc-8abc-123456789abc'}};
   let scriptCount=0;
   const document={querySelector:()=>scriptCount?{}:null,createElement:()=>({}),head:{appendChild:()=>scriptCount++}};
-  const context=vm.createContext({window,document,process:{env:{}},console});
-  vm.runInContext(sessionSource.replaceAll('export function','function')+'\n'+pixelSource.replace(/^import .*;$/gm,'').replaceAll('export function','function')+'\n'+purchaseSource.replace(/^import .*;$/gm,'').replaceAll('export function','function')+'\nthis.api={trackVerifiedPurchase,loadPixel,refreshPixelIdentity,invalidatePixelIdentity,fbTrack,browserAdsOptedOut,setBrowserAdsOptOut,rememberPixelPaymentEmail,consumePixelPaymentEmail,clearPixelPaymentEmail};',context);
+  const context=vm.createContext({window,document,URLSearchParams,process:{env:{}},fetch:async()=>({ok:true}),console});
+  vm.runInContext(sessionSource.replaceAll('export function','function')+'\n'+adsSource.replaceAll('export function','function')+'\n'+pixelSource.replace(/^import .*;$/gm,'').replaceAll('export function','function')+'\n'+purchaseSource.replace(/^import .*;$/gm,'').replaceAll('export function','function')+'\nthis.api={trackVerifiedPurchase,loadPixel,refreshPixelIdentity,invalidatePixelIdentity,fbTrack,browserAdsOptedOut,setBrowserAdsOptOut,rememberPixelPaymentEmail,consumePixelPaymentEmail,clearPixelPaymentEmail};',context);
   return {api:context.api,queue:()=>JSON.parse(JSON.stringify(window.fbq?.queue?.map(a=>Array.from(a))||[])),scripts:()=>scriptCount,storage,session};
 }
 {
@@ -40,7 +41,7 @@ function setup({gpc=false,dnt='0',optedOut=false,path='/checkout',sharedStorage=
  assert.deepEqual(queue().at(-1),['consent','revoke']);
  assert.equal(api.refreshPixelIdentity('other@example.invalid'),false);
 }
-for(const flags of [{gpc:true},{dnt:'1'},{optedOut:true},{path:'/admin'},{path:'/birthday'}]){
+for(const flags of [{unknown:true},{path:'/stripe-return',search:'?session_id=cs_test_secret'},{path:'/unsubscribe'},{search:'?token=secret'},{gpc:true},{dnt:'1'},{optedOut:true},{path:'/admin'},{path:'/birthday'}]){
  const {api,queue,scripts}=setup(flags);
  assert.equal(api.fbTrack('PageView'),false);
  assert.equal(api.refreshPixelIdentity('test@example.invalid'),false);
@@ -68,14 +69,25 @@ for(const flags of [{gpc:true},{dnt:'1'},{optedOut:true},{path:'/admin'},{path:'
  assert.equal(returned.api.consumePixelPaymentEmail('cs_test_exact'),false);
  assert.equal(session.has('si-pixel-payment-email'),false);
 }
-for(const bad of ['mismatch','expired','optedout']) {
+for(const bad of ['mismatch','expired','optedout','new-tab']) {
  const {api,session,storage}=setup();api.rememberPixelPaymentEmail('cs_test_exact','buyer@example.invalid');
  if(bad==='expired') { const data=JSON.parse(session.get('si-pixel-payment-email')); data.at-=16*60*1000;session.set('si-pixel-payment-email',JSON.stringify(data)); }
  if(bad==='optedout')storage.set('si-browser-ads-opt-out','1');
+ if(bad==='new-tab')session.set('si-session-id','another-tab');
  const returned=setup({path:'/stripe-return',sharedStorage:storage,sharedSession:session});
  assert.equal(returned.api.consumePixelPaymentEmail(bad==='mismatch'?'cs_test_other':'cs_test_exact'),false);
  assert.equal(session.has('si-pixel-payment-email'),false);
  assert.equal(returned.queue().length,0);
+}
+{
+ const {api,session,storage}=setup();
+ assert.equal(api.rememberPixelPaymentEmail('cs_test_exact',null),true);
+ const externalId=session.get('si-session-id');
+ const returned=setup({path:'/stripe-return',sharedStorage:storage,sharedSession:session});
+ assert.equal(returned.api.consumePixelPaymentEmail('cs_test_exact'),true);
+ assert.equal(returned.api.trackVerifiedPurchase({amount:42,orderId:'dummy-order',eventId:'same-event'}),true);
+ assert.equal(returned.queue().find(x=>x[0]==='init'&&x[2].external_id)[2].external_id,externalId);
+ assert.equal(returned.queue().some(x=>x[0]==='init'&&x[2].em),false);
 }
 for(const name of ['ExpressStripeCheckout.jsx','DeferredStripePayment.jsx','StripeCheckoutButton.jsx']){
  const src=fs.readFileSync('components/'+name,'utf8');
@@ -87,6 +99,18 @@ assert.ok(returnPage.indexOf("data.state === 'paid'")<returnPage.indexOf('consum
 assert.ok(returnPage.indexOf('consumePixelPaymentEmail(router.query.session_id);')<returnPage.indexOf('trackVerifiedPurchase(data.purchase);'));
 assert.equal((checkout.match(/invalidatePixelIdentity\(e\.target\.value\)/g)||[]).length,2);
 assert.doesNotMatch(checkout,/placeholder="Phone/i);
-assert.match(privacy,/server-side conversions and your other privacy rights are separate/);
+assert.match(privacy,/Browser and direct server Meta measurement honor this choice/);
+{
+ const {api,queue}=setup();
+ assert.equal(api.trackVerifiedPurchase({amount:42,orderId:'dummy-order'}),true);
+ assert.equal(queue().at(-1)[3].eventID,'order_dummy-order');
+}
+{
+ const {api,queue}=setup({unknown:true});
+ assert.equal(api.fbTrack('PageView'),false);
+ assert.equal(api.setBrowserAdsOptOut(false),true);
+ assert.equal(api.fbTrack('PageView'),true);
+ assert.equal(queue().filter(x=>x[0]==='track').length,1);
+}
 console.log('PASS: anonymous initialization, valid email-only update, one Purchase and event ID, duplicate prevention, stale identity and opt-out protections, both checkout variants without phone.');
 

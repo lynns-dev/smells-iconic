@@ -70,7 +70,7 @@ export default function StripeCheckoutButton({ getPayload, getBillingAddress, di
         try {
           const result = await loaded.actions.confirm({ billingAddress: contact(billing), ...(expressCheckoutConfirmEvent ? { expressCheckoutConfirmEvent } : {}) });
           if (result.type === 'error') throw new Error(result.error.message);
-          rememberPixelPaymentEmail(result.session.id, expressCheckoutConfirmEvent ? expressCheckoutConfirmEvent.billingDetails?.email : payload.email);
+          rememberPixelPaymentEmail(result.session.id, result.session.email || (expressCheckoutConfirmEvent ? expressCheckoutConfirmEvent.billingDetails?.email : payload.email));
           window.location.assign(`/stripe-return?session_id=${encodeURIComponent(result.session.id)}`);
         } catch (error) { latest.current.onError?.(error.message || 'Payment could not complete. Please try again.'); }
         finally { confirming.current = false; latest.current.onBusy?.(false); }

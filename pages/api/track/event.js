@@ -5,6 +5,7 @@
 import { incrementEvent, logEvent, logVisitor, updateJourney, linkSessionToVisitor } from '../../../lib/analyticsStore';
 import { sendCapiEvent, getRequestUserData } from '../../../lib/metaCapi';
 import { isExcludedTraffic } from '../../../lib/ipFilter';
+import { requestAdsConsentId, adsConsentActive } from '../../../lib/metaConsent';
 import { fbcSetCookieHeader } from '../../../lib/metaClickId';
 import { recordJourneyStep, pageLabel, EVENT_LABELS } from '../../../lib/journeys';
 
@@ -102,7 +103,8 @@ export default async function handler(req, res) {
   // same value back in a response header is what lets it outlive Safari's
   // 24-hour/7-day cap on cookies written by JavaScript, so it is still there
   // when the shopper comes back to buy — see lib/metaClickId.js.
-  if (fbc) {
+  const adsConsentId = requestAdsConsentId(req);
+  if (fbc && await adsConsentActive(adsConsentId)) {
     const cookie = fbcSetCookieHeader(fbc, {
       hostname: req.headers.host,
       secure: String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() !== 'http',
@@ -144,15 +146,13 @@ export default async function handler(req, res) {
       }
 
       const capiEventName = CAPI_EVENT_NAMES[event];
-      if (capiEventName && eventId) {
+      if (capiEventName && eventId && adsConsentId) {
         await sendCapiEvent({
           eventName: capiEventName,
-          eventId,
+          eventId, adsConsentId,
           eventSourceUrl: url,
-          // email/phone ride along whenever the shopper has already given
-          // them (lib/identity.js remembers them across the visit), so an
-          // AddToCart or InitiateCheckout carries the same identifiers
-          // Purchase does. They're hashed in getRequestUserData before sending.
+          // Only current-document matching data, never persisted identity.
+          // Email is hashed in getRequestUserData before sending.
           userData: getRequestUserData(req, {
             email,
             phone,

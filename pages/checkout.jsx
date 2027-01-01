@@ -31,9 +31,10 @@ import {
 import { useCart } from '../lib/useCart';
 import { useAllReviews } from '../lib/useReviews';
 import { tokenizeCard } from '../lib/qbPayments';
-import { fbTrack, generateEventId, refreshPixelIdentity, invalidatePixelIdentity } from '../lib/fbPixel';
+import { fbTrack, generateEventId, refreshPixelIdentity, invalidatePixelIdentity, currentPixelEmail } from '../lib/fbPixel';
+import { adsConsentId } from '../lib/adsPreference';
 import { firstTimeToday, cartSignature } from '../lib/funnelTracking';
-import { getIdentity, rememberIdentity } from '../lib/identity';
+import { rememberIdentity } from '../lib/identity';
 import { getStoredAttribution } from '../lib/attribution';
 import { getSessionId, getVisitorId } from '../lib/session';
 import { loadCheckoutProgress, saveCheckoutProgress, clearCheckoutProgress } from '../lib/checkoutProgress';
@@ -493,7 +494,8 @@ export default function CheckoutPage() {
         url: window.location.href,
         sessionId: getSessionId(),
         visitorId: getVisitorId(),
-        ...getIdentity(),
+        adsConsentId: adsConsentId(),
+        ...(currentPixelEmail() ? { email: currentPixelEmail() } : {}),
       }),
       keepalive: true,
     }).catch(() => {});
@@ -860,7 +862,8 @@ export default function CheckoutPage() {
   };
 
   const handlePaypalSuccess = async (result) => {
-    refreshPixelIdentity(email);
+    // PayPal supplies the actual payer identity; never use an old form email.
+    if (result.email) refreshPixelIdentity(result.email); else invalidatePixelIdentity('');
     await finishOrder({
       eventId: result.eventId,
       orderId: result.id,

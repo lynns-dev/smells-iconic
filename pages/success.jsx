@@ -27,6 +27,7 @@ export default function SuccessPage() {
       return;
     }
 
+    if (window.location.search || window.location.hash) window.history.replaceState(window.history.state, '', '/success');
     clear();
 
     const raw = sessionStorage.getItem('si-purchase');

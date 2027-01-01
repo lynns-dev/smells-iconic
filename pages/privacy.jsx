@@ -1,4 +1,5 @@
 import React from 'react';
+import { adsPreference } from '../lib/adsPreference';
 import { browserAdsOptedOut, setBrowserAdsOptOut } from '../lib/fbPixel';
 import PolicyLayout, { PolicySection } from '../components/PolicyLayout';
 
@@ -9,11 +10,11 @@ export default function PrivacyPolicy() {
   function changeBrowserAds(off) {
     if (setBrowserAdsOptOut(off)) {
       setOptedOut(browserAdsOptedOut());
-      setNotice(off ? 'Browser Meta Pixel turned off.' : 'Your preference is saved. Browser privacy signals still apply; reload to enable where permitted.');
+      setNotice(off ? 'Meta advertising measurement turned off.' : 'Your preference is saved. Browser privacy signals still apply; reload to enable where permitted.');
     } else setNotice('Your browser did not save the preference. Browser privacy settings can also block tracking.');
   }
   return (
-    <PolicyLayout title="Privacy Policy" updated="December 30, 2026">
+    <PolicyLayout title="Privacy Policy" updated="January 1, 2027">
       <p>
         This policy explains what information Smells Iconic ("we," "us") collects when you visit smellsiconic.com or place an
         order, how we use it, and the choices you have. By using this site, you agree to the collection and use of
@@ -55,7 +56,7 @@ export default function PrivacyPolicy() {
           <li>
             <strong>Meta (Facebook/Instagram) Pixel and Conversions API</strong> — helps us measure ad performance
             and show relevant ads on Meta platforms. Meta receives events like page views, cart additions, and
-            purchases. When you provide a valid checkout email, the browser Pixel may use its hashed value for matching, subject to your browser advertising preference. This does not require a phone number.
+            purchases. When you provide a valid checkout email, the browser Pixel may use its hashed value for matching, only if you choose to allow advertising measurement. Server conversion events may include a hashed email and existing session ID, while your permission remains active. This does not require a phone number.
           </li>
           <li>
             <strong>Microsoft Clarity</strong> — session recording and heatmaps that help us understand how visitors
@@ -66,10 +67,9 @@ export default function PrivacyPolicy() {
           You can limit this tracking using your browser's privacy settings, ad blockers, or Meta's own ad
           preferences at facebook.com/adpreferences.
         </p>
-        <p>Browser Meta Pixel preference: {optedOut === null ? 'Checking…' : optedOut ? 'Off' : 'On'}. The browser Pixel respects Global Privacy Control and Do Not Track. This setting affects browser Pixel events; server-side conversions and your other privacy rights are separate.</p>
-        <button type="button" disabled={optedOut === null} onClick={() => changeBrowserAds(!optedOut)}>
-          {optedOut === true ? 'Allow browser Meta Pixel' : 'Turn off browser Meta Pixel'}
-        </button>
+        <p>Meta advertising preference: {optedOut === null ? 'Checking…' : adsPreference() === 'unknown' ? 'Not chosen (off)' : optedOut ? 'Off' : 'On'}. Browser and direct server Meta measurement honor this choice and Global Privacy Control or Do Not Track. Declining does not affect order processing.</p>
+        <button type="button" disabled={optedOut === null} onClick={() => changeBrowserAds(false)}>Allow Meta measurement</button>{' '}
+        <button type="button" disabled={optedOut === null} onClick={() => changeBrowserAds(true)}>Turn off Meta measurement</button>
         <p role="status">{notice}</p>
       </PolicySection>
 
