@@ -690,13 +690,13 @@ export default function AdminDashboard() {
 
         {/* FUNNEL / CONVERSION */}
         <Section title={`Recorded activity — ${rangePhrase(dashRange)}`}>
-          <p style={{ color: T.soft, fontSize: 13, margin: '0 0 12px' }}>Each count is recorded separately. These numbers aren’t a step-by-step funnel.</p>
+          <p style={{ color: T.soft, fontSize: 13, margin: '0 0 12px' }}>Percentages compare recorded activity counts for this period; they are not matched shopper cohorts.</p>
           {dashboard && (
             <div className="funnel-grid" style={funnelGrid}>
               <FunnelStep label="Visitors" value={dashboard.funnel.pageviews} />
-              <FunnelStep label="Recorded add-to-carts" value={dashboard.funnel.addToCart} />
-              <FunnelStep label="Recorded checkout starts" value={dashboard.funnel.checkoutStarts} />
-              <FunnelStep label="Purchases" value={dashboard.funnel.purchases} />
+              <FunnelStep label="Recorded add-to-carts" value={dashboard.funnel.addToCart} rate={activityRatio(dashboard.funnel.addToCart, dashboard.funnel.pageviews, "per visitor")} />
+              <FunnelStep label="Recorded checkout starts" value={dashboard.funnel.checkoutStarts} rate={activityRatio(dashboard.funnel.checkoutStarts, dashboard.funnel.addToCart, "per recorded add-to-cart")} />
+              <FunnelStep label="Purchases" value={dashboard.funnel.purchases} rate={<>{activityRatio(dashboard.funnel.purchases, dashboard.funnel.pageviews, "per visitor")}<br />{activityRatio(dashboard.funnel.purchases, dashboard.funnel.checkoutStarts, "per recorded checkout start")}</>} />
             </div>
           )}
         </Section>
@@ -921,6 +921,11 @@ function StatCard({ label, value, highlight }) {
       <div style={{ fontWeight: 600, fontSize: 32, letterSpacing: '-0.02em', lineHeight: 1.1 }}>{value}</div>
     </div>
   );
+}
+
+function activityRatio(numerator, denominator, label) {
+  if (!Number.isFinite(numerator) || !Number.isFinite(denominator) || denominator <= 0) return `— ${label}`;
+  return `${((numerator / denominator) * 100).toFixed(1)}% ${label}`;
 }
 
 function FunnelStep({ label, value, rate }) {
