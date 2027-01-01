@@ -116,8 +116,9 @@ function trackedSource(order) {
 
 export default function AdminDashboard() {
   const router = useRouter();
-  const [dashboard, setDashboard] = React.useState(null);
+  const [dashboardData, setDashboard] = React.useState(null);
   const [dashRange, setDashRange] = React.useState('today');
+  const dashboard = dashboardData?.range === dashRange ? dashboardData : null;
   const [live, setLive] = React.useState({ count: 0, byStage: {}, byCountry: {}, visitors: [], activity: EMPTY_ACTIVITY });
   const [reviews, setReviews] = React.useState([]);
   const [reviewsLoading, setReviewsLoading] = React.useState(true);
@@ -230,10 +231,6 @@ export default function AdminDashboard() {
     }
   };
 
-  const loadDashboard = React.useCallback((range) => {
-    fetch(`/api/admin/dashboard?range=${range}`).then((r) => r.json()).then((d) => { setDashboard(d); setUpdatedAt(new Date()); }).catch(() => {});
-  }, []);
-
   // quiet: a background refresh keeps the current list on screen instead
   // of flashing "Loading…".
   const loadReviews = React.useCallback((quiet) => {
@@ -256,8 +253,18 @@ export default function AdminDashboard() {
   // Covers the initial load, refetching when the dashboard date range
   // changes, and every refresh.
   React.useEffect(() => {
-    loadDashboard(dashRange);
-  }, [loadDashboard, dashRange, refreshKey]);
+    let cancelled = false;
+    fetch(`/api/admin/dashboard?range=${dashRange}`, { cache: "no-store" })
+      .then((r) => r.ok ? r.json() : null)
+      .then((d) => {
+        if (!cancelled && d?.range === dashRange) {
+          setDashboard(d);
+          setUpdatedAt(new Date());
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [dashRange, refreshKey]);
 
   React.useEffect(() => {
     // Keep the last good data if a poll fails, rather than replacing it with
@@ -488,16 +495,20 @@ export default function AdminDashboard() {
 
         {tab === 'dashboard' && (<>
         {/* DATE RANGE — drives revenue, orders, payment methods and the funnel. */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
-          <select aria-label="Date range" value={dashRange} onChange={(e) => { setDashboard(null); setDashRange(e.target.value); }} style={rangeSelect}>
-            {DASH_RANGES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-          </select>
+        <div role="group" aria-label="Dashboard date range" style={{ ...tabBar, marginBottom: 12, flexWrap: "wrap" }}>
+          {DASH_RANGES.map(([k, label]) => (
+            <button key={k} type="button" aria-pressed={dashRange === k} style={dashRange === k ? tabActive : tabButton}
+              onClick={() => { if (dashRange !== k) { setDashboard(null); setUpdatedAt(null); setDashRange(k); } }}>
+              {label}
+            </button>
+          ))}
         </div>
 
         {/* TOP STATS */}
         <div className="stat-grid" style={statGrid}>
           <StatCard label={`Revenue ${rangePhrase(dashRange)}`} value={dashboard ? `$${dashboard.revenue.toFixed(2)}` : '—'} />
           <StatCard label={`Orders ${rangePhrase(dashRange)}`} value={dashboard ? dashboard.orderCount : '—'} />
+          <StatCard label={`Average order value (AOV) ${rangePhrase(dashRange)}`} value={dashboard && dashboard.orderCount > 0 ? `$${(dashboard.revenue / dashboard.orderCount).toFixed(2)}` : '—'} />
         </div>
 
         {/* LIVE VIEW — Shopify-style unified live module: big visitor count,
