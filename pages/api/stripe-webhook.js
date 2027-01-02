@@ -79,6 +79,7 @@ export default async function handler(req, res) {
           city: intent.shipping.address.city || '',
           state: intent.shipping.address.state || '',
           zip: intent.shipping.address.postal_code || '',
+          country: intent.shipping.address.country || '',
           phone: intent.shipping.phone || '',
         } : null,
         processor: 'stripe',

@@ -96,7 +96,7 @@ export default async function handler(req, res) {
     return res.status(405).end();
   }
 
-  const { event, productName, eventId, contentId, contentIds, contents, value, url, sessionId, email, phone, fbc, visit, visitorId, path } = req.body || {};
+  const { event, productName, eventId, contentId, contentIds, contents, value, url, sessionId, email, fbc, visit, visitorId, path } = req.body || {};
 
   // Re-issue the Meta click ID cookie from the server. The browser sends its
   // click ID on the first page view of a visit (pages/_app.jsx); setting the
@@ -104,7 +104,7 @@ export default async function handler(req, res) {
   // 24-hour/7-day cap on cookies written by JavaScript, so it is still there
   // when the shopper comes back to buy — see lib/metaClickId.js.
   const adsConsentId = requestAdsConsentId(req);
-  if (fbc && await adsConsentActive(adsConsentId)) {
+  if (fbc && await adsConsentActive(adsConsentId,req)) {
     const cookie = fbcSetCookieHeader(fbc, {
       hostname: req.headers.host,
       secure: String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() !== 'http',
@@ -146,16 +146,15 @@ export default async function handler(req, res) {
       }
 
       const capiEventName = CAPI_EVENT_NAMES[event];
-      if (capiEventName && eventId && adsConsentId) {
+      if (capiEventName && eventId && await adsConsentActive(adsConsentId,req)) {
         await sendCapiEvent({
           eventName: capiEventName,
           eventId, adsConsentId,
           eventSourceUrl: url,
           // Only current-document matching data, never persisted identity.
           // Email is hashed in getRequestUserData before sending.
-          userData: getRequestUserData(req, {
+          userData: await getRequestUserData(req, {
             email,
-            phone,
             externalId: sessionId || undefined,
           }),
           customData: {

@@ -32,7 +32,7 @@ import { useCart } from '../lib/useCart';
 import { useAllReviews } from '../lib/useReviews';
 import { tokenizeCard } from '../lib/qbPayments';
 import { fbTrack, generateEventId, refreshPixelIdentity, invalidatePixelIdentity, currentPixelEmail } from '../lib/fbPixel';
-import { adsConsentId } from '../lib/adsPreference';
+import { adsConsentId, syncAdsPreference } from '../lib/adsPreference';
 import { firstTimeToday, cartSignature } from '../lib/funnelTracking';
 import { rememberIdentity } from '../lib/identity';
 import { getStoredAttribution } from '../lib/attribution';
@@ -356,8 +356,7 @@ export default function CheckoutPage() {
     }, 350);
     return () => { controller.abort(); clearTimeout(timer); };
   }, [emailForMist, mistItemsSignature]);
-  const recoveryEnabled = process.env.NEXT_PUBLIC_SI_CHECKOUT_RECOVERY === 'true';
-  const [newsletter, setNewsletter] = React.useState(savedProgress?.newsletter ?? !recoveryEnabled);
+  const [newsletter, setNewsletter] = React.useState(savedProgress?.newsletter === true && savedProgress?.explicitEmailOptIn === true);
   const [explicitEmailOptIn, setExplicitEmailOptIn] = React.useState(savedProgress?.explicitEmailOptIn === true);
   const changeNewsletter = e => { setNewsletter(e.target.checked); setExplicitEmailOptIn(e.target.checked); };
   // Text opt-in: unticked by default — SMS marketing needs a clear yes.
@@ -604,7 +603,7 @@ export default function CheckoutPage() {
   const saveContact = React.useCallback((force = false) => {
     const { email, shipping, newsletter, smsOptIn, cart, explicitEmailOptIn, checkoutRecoveryConflictingOffer } = contactRef.current;
     const cleanEmail = email.trim();
-    const emailOk = EMAIL_RE.test(cleanEmail);
+    const emailOk = cleanEmail.length <= 200 && EMAIL_RE.test(cleanEmail);
     const phoneOk = String(shipping.phone || '').replace(/\D/g, '').length >= 10;
     if (!emailOk && !phoneOk) return;
     const name = String(shipping.name || '').trim();
@@ -616,20 +615,19 @@ export default function CheckoutPage() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        email: emailOk ? cleanEmail : '', phone: shipping.phone, name, consent: newsletter, smsConsent: smsOptIn && phoneOk, source: 'checkout', journeyId: getVisitorId(),
+        email: emailOk ? cleanEmail : '', phone: shipping.phone, name, consent: newsletter && explicitEmailOptIn, smsConsent: smsOptIn && phoneOk, source: 'checkout', journeyId: getVisitorId(),
         address: { city: shipping.city, state: shipping.state },
         checkoutRecoveryPermission: explicitEmailOptIn,
         checkoutRecoveryConflictingOffer,
         cart: cart.map((i) => ({ id: i.id, name: i.name, quantity: i.quantity, price: i.price })),
       }),
       keepalive: true,
-    }).catch(() => {});
+    }).then(async r=>{if(!r.ok||!(await r.json())?.ok)throw Error('Contact save not confirmed');}).catch(()=>{if(lastSavedContactRef.current===sig)lastSavedContactRef.current='';});
   }, []);
 
   const handleIdentityBlur = () => {
-    refreshPixelIdentity(email);
-    if (!email.trim() && !shipping.phone) return;
-    rememberIdentity({ email, phone: shipping.phone });
+    const provided=email.trim();
+    if(provided.length<=200&&EMAIL_RE.test(provided)){if(!refreshPixelIdentity(provided))void syncAdsPreference().then(allowed=>{if(allowed&&contactRef.current.email.trim()===provided)refreshPixelIdentity(provided);});}
     saveContact();
   };
 
@@ -934,6 +932,7 @@ export default function CheckoutPage() {
         <h1 id="checkout-contact" style={stepTitle} ref={singlePage ? undefined : stripeStepHeadingRef} tabIndex={singlePage ? undefined : -1}>Contact</h1>
         <input type="email" placeholder="Email" aria-label="Email" value={email} onChange={(e) => { invalidatePixelIdentity(e.target.value); setEmail(e.target.value); }}
           onBlur={handleIdentityBlur} style={{ ...oneInput, marginTop: 12 }} autoComplete="email" required />
+        <p style={{fontSize:11,color:T.soft}}>We use email to process your order and, when permitted, measure ads. <Link href="/privacy#privacy-choices" target="_blank">Privacy Choices</Link></p>
         {helpAt('delivery')}
         {(requestedMist || skipMistOffer) && (
           <div style={{ fontSize: 13, color: T.soft, marginTop: 8 }} aria-live="polite">
@@ -1119,6 +1118,7 @@ export default function CheckoutPage() {
                     autoComplete="email"
                     required
                   />
+                  <p style={{fontSize:11,color:T.soft}}>We use email to process your order and, when permitted, measure ads. <Link href="/privacy#privacy-choices" target="_blank">Privacy Choices</Link></p>
                   <label style={checkboxLabel}>
                     <input type="checkbox" checked={newsletter} onChange={changeNewsletter} />
                     Email me with news and offers
@@ -1379,6 +1379,7 @@ export default function CheckoutPage() {
       <div style={legalLinks}>
         <Link href="/terms">Terms & Conditions</Link>
         <Link href="/privacy">Privacy Policy</Link>
+        <Link href="/privacy#privacy-choices" target="_blank">Privacy Choices / Do Not Sell or Share</Link>
         <Link href="/returns">Return Policy</Link>
         <Link href="/shipping">Shipping Policy</Link>
       </div>

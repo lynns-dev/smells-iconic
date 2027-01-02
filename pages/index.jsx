@@ -215,6 +215,7 @@ export default function HomePage() {
             <button type="submit" disabled={newsBusy} style={{ background: 'none', border: 'none', fontSize: 11, fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', cursor: 'pointer', fontFamily: T.sans, opacity: newsBusy ? 0.5 : 1 }}>Subscribe</button>
           </form>
         )}
+        <p style={{fontSize:11,color:T.soft,marginTop:12}}>Newsletter signup is separate from advertising measurement. <Link href="/privacy#privacy-choices">Privacy Choices</Link></p>
       </section>
 
       <Marquee />

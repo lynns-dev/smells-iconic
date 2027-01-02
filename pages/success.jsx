@@ -4,6 +4,7 @@ import { useRouter } from 'next/router';
 import Header from '../components/Header';
 import Marquee from '../components/Marquee';
 import Footer from '../components/Footer';
+import { syncAdsPreference } from '../lib/adsPreference';
 import { trackVerifiedPurchase } from '../lib/browserPurchase';
 import { useCart } from '../lib/useCart';
 import { T, S } from '../lib/theme';
@@ -38,7 +39,7 @@ export default function SuccessPage() {
     trackCart('purchased', { subtotal: Number(purchase?.amount) || undefined });
     try {
       if (!purchase) throw new Error('no purchase');
-      trackVerifiedPurchase(purchase);
+      void syncAdsPreference().then(()=>trackVerifiedPurchase(purchase));
     } catch {
       // malformed sessionStorage value — nothing to track
     }

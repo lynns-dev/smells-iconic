@@ -31,7 +31,7 @@ export default async function handler(req, res) {
     try { quote = await validateCheckout(req.body); } catch (e) { return res.status(400).json({ error: e.message }); }
     const { method, email, shipping, eventId, url, attribution, sessionId } = req.body || {};
     const { total: amount, items } = quote;
-    const browser = getBrowserContext(req);
+    const browser = await getBrowserContext(req);
 
     const methodDef = getAltPaymentMethod(method);
     if (!methodDef) return res.status(400).json({ error: 'Unsupported payment method' });

@@ -1,12 +1,12 @@
 import React from 'react';
-import { adsPreference } from '../lib/adsPreference';
+import { adsPreference, adsPermissionMode, syncAdsPreference } from '../lib/adsPreference';
 import { browserAdsOptedOut, setBrowserAdsOptOut } from '../lib/fbPixel';
 import PolicyLayout, { PolicySection } from '../components/PolicyLayout';
 
 export default function PrivacyPolicy() {
   const [optedOut, setOptedOut] = React.useState(null);
   const [notice, setNotice] = React.useState('');
-  React.useEffect(() => { setOptedOut(browserAdsOptedOut()); }, []);
+  React.useEffect(()=>{const update=()=>setOptedOut(browserAdsOptedOut());window.addEventListener('si-ads-preference-changed',update);void syncAdsPreference().then(update);return()=>window.removeEventListener('si-ads-preference-changed',update);},[]);
   function changeBrowserAds(off) {
     if (setBrowserAdsOptOut(off)) {
       setOptedOut(browserAdsOptedOut());
@@ -17,8 +17,7 @@ export default function PrivacyPolicy() {
     <PolicyLayout title="Privacy Policy" updated="January 1, 2027">
       <p>
         This policy explains what information Smells Iconic ("we," "us") collects when you visit smellsiconic.com or place an
-        order, how we use it, and the choices you have. By using this site, you agree to the collection and use of
-        information as described here.
+        order, how we use it, and the choices you have. Your advertising privacy choices are described below.
       </p>
 
       <PolicySection title="Information we collect">
@@ -56,18 +55,16 @@ export default function PrivacyPolicy() {
           <li>
             <strong>Meta (Facebook/Instagram) Pixel and Conversions API</strong> — helps us measure ad performance
             and show relevant ads on Meta platforms. Meta receives events like page views, cart additions, and
-            purchases. When you provide a valid checkout email, the browser Pixel may use its hashed value for matching, only if you choose to allow advertising measurement. Server conversion events may include a hashed email and existing session ID, while your permission remains active. This does not require a phone number.
-          </li>
-          <li>
-            <strong>Microsoft Clarity</strong> — session recording and heatmaps that help us understand how visitors
-            use the site, so we can fix confusing or broken flows.
+            purchases. When you provide a valid checkout email, the browser Pixel may use its hashed value for matching, when permitted by your choice or applicable regional setting. Server conversion events may include hashed email, and for eligible completed orders hashed name, existing valid phone, city, state, postal code and country, plus existing opaque session ID, permitted Meta click/browser identifiers, IP and user agent. No new phone field, exact street address, payment or birthday information is sent. Hashed information remains personal information.
           </li>
         </ul>
         <p style={{ marginTop: 12 }}>
           You can limit this tracking using your browser's privacy settings, ad blockers, or Meta's own ad
           preferences at facebook.com/adpreferences.
         </p>
-        <p>Meta advertising preference: {optedOut === null ? 'Checking…' : adsPreference() === 'unknown' ? 'Not chosen (off)' : optedOut ? 'Off' : 'On'}. Browser and direct server Meta measurement honor this choice and Global Privacy Control or Do Not Track. Declining does not affect order processing.</p>
+        <h3 id="privacy-choices">Privacy Choices / Do Not Sell or Share</h3>
+        <p>Reviewed US regions, including nationwide if enabled, may use ordinary ad measurement unless you opt out. Unknown or non-US regions remain off unless you explicitly allow it. GPC and Do Not Track override both. Declining does not affect checkout. We do not use session replay. First-party campaign tags and operational analytics remain separate.</p>
+        <p>Meta advertising preference: {optedOut === null ? 'Checking…' : adsPreference() === 'unknown' ? 'Not enabled (off)' : optedOut ? 'Off' : adsPermissionMode() === 'regional' ? 'On (regional setting)' : 'On (your choice)'}. Browser and direct server Meta measurement honor this choice and Global Privacy Control or Do Not Track. Declining does not affect order processing.</p>
         <button type="button" disabled={optedOut === null} onClick={() => changeBrowserAds(false)}>Allow Meta measurement</button>{' '}
         <button type="button" disabled={optedOut === null} onClick={() => changeBrowserAds(true)}>Turn off Meta measurement</button>
         <p role="status">{notice}</p>
@@ -83,7 +80,7 @@ export default function PrivacyPolicy() {
 
       <PolicySection title="Sharing your information">
         <p>
-          We don't sell your personal information. We share it only with the service providers that help us run the
+          We do not sell personal information for money. Advertising measurement may constitute sharing for cross-context behavioral advertising under some laws; use the choices above to opt out. We also share information with service providers that help us run the
           store — payment processors, shipping carriers, email/marketing tools, and the analytics providers listed
           above — and only as needed for them to do that work, or when required by law.
         </p>

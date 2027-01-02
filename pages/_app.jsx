@@ -2,9 +2,8 @@ import React from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { CartProvider, useCart } from '../lib/useCart';
-import { loadPixel, fbTrack, setBrowserAdsOptOut, enforcePixelPreference } from '../lib/fbPixel';
-import { adsPreference, adsConsentId, syncAdsPreference } from '../lib/adsPreference';
-import { canRecordClarityUrl, exitClarityDocument, loadClarity } from '../lib/clarity';
+import { loadPixel, fbTrack, enforcePixelPreference, exitPixelSensitiveDocument } from '../lib/fbPixel';
+import { adsConsentId, syncAdsPreference } from '../lib/adsPreference';
 import { captureAttribution, fbcToSync, markFbcSynced, getStoredAttribution, describeTrafficSource } from '../lib/attribution';
 import { getSessionId, getVisitorId } from '../lib/session';
 import { firstTimeThisSession } from '../lib/funnelTracking';
@@ -30,41 +29,32 @@ function Tracking() {
     if (!isAdmin) syncAdsPreference();
   }, []);
 
-  // Don't compete with initial storefront rendering or express pay.
-  React.useEffect(() => {
-    if (!router.isReady || isAdmin) return;
-    const id = window.requestIdleCallback
-      ? window.requestIdleCallback(loadClarity, { timeout: 1800 })
-      : window.setTimeout(loadClarity, 400);
-    return () => window.cancelIdleCallback ? window.cancelIdleCallback(id) : window.clearTimeout(id);
-  }, [router.isReady, router.asPath, isAdmin]);
-
-  React.useEffect(() => {
-    router.events.on('routeChangeStart', exitClarityDocument);
-    router.events.on('hashChangeStart', exitClarityDocument);
-    return () => {
-      router.events.off('routeChangeStart', exitClarityDocument);
-      router.events.off('hashChangeStart', exitClarityDocument);
-    };
-  }, [router.events]);
-
   // fbTrack initializes the pixel if needed; send one PageView per route,
   // after the route is ready, including direct product and checkout landings.
   const lastPixelPage = React.useRef(null);
   React.useEffect(() => {
     if (isAdmin) { lastPixelPage.current = null; return; }
     if (!router.isReady || lastPixelPage.current === router.asPath) return;
-    if (!loadPixel()) return;
-    lastPixelPage.current = router.asPath;
-    fbTrack('PageView');
-  }, [router.asPath, router.isReady, isAdmin]);
+    let cancelled=false;
+    void syncAdsPreference().then(()=>{if(cancelled||lastPixelPage.current===router.asPath||!loadPixel())return;captureAttribution();lastPixelPage.current=router.asPath;fbTrack('PageView');});
+    return ()=>{cancelled=true;};
+  },[router.asPath,router.isReady,isAdmin]);
+  React.useEffect(()=>{
+    if(isAdmin)return;
+    const onPreference=()=>{enforcePixelPreference();if(adsConsentId()){captureAttribution();if(lastPixelPage.current!==router.asPath&&loadPixel()){lastPixelPage.current=router.asPath;fbTrack('PageView');}}};
+    const onStorage=e=>{if(e.key==='si-browser-ads-opt-out'){enforcePixelPreference();void syncAdsPreference(true);}};
+    router.events.on('routeChangeStart',exitPixelSensitiveDocument);
+    window.addEventListener('si-ads-preference-changed',onPreference);
+    window.addEventListener('storage',onStorage);
+    const timer=window.setInterval(()=>void syncAdsPreference(),60000);
+    return()=>{router.events.off('routeChangeStart',exitPixelSensitiveDocument);window.removeEventListener('si-ads-preference-changed',onPreference);window.removeEventListener('storage',onStorage);window.clearInterval(timer);};
+  },[router.asPath,isAdmin]);
 
   // Which ad/campaign brought this visitor in — captured on every page load
   // so a landing page deep in the site (not just "/") still gets credit.
   React.useEffect(() => {
     if (isAdmin) return;
     syncAdsPreference();
-    enforcePixelPreference();
     captureAttribution();
   }, [router.asPath, isAdmin]);
 
@@ -74,6 +64,7 @@ function Tracking() {
     // The Meta click ID, once per visit, so the server can re-issue the _fbc
     // cookie with a lifetime the browser will honor (lib/metaClickId.js).
     // Runs after captureAttribution above, so a fresh ad click is included.
+    const send=async()=>{await syncAdsPreference();captureAttribution();
     const fbc = !adsConsentId() ? null : fbcToSync();
     // Once per visit: the landing page with every URL parameter and the
     // referrer, for admin's Visitors tab.
@@ -88,6 +79,7 @@ function Tracking() {
       body: JSON.stringify({ event: 'pageview', adsConsentId: adsConsentId(), sessionId: getSessionId(), visitorId: getVisitorId(), path: window.location.pathname, ...(fbc ? { fbc } : {}), ...(visit ? { visit } : {}) }),
       keepalive: true,
     }).then((r) => { if (fbc && r.ok) markFbcSynced(fbc); }).catch(() => {});
+    };void send();
   }, [router.asPath]); // eslint-disable-line react-hooks/exhaustive-deps
 
   React.useEffect(() => {
@@ -186,19 +178,6 @@ function Tracking() {
   return null;
 }
 
-function AdsChoice() {
-  const router = useRouter();
-  const [choice, setChoice] = React.useState('loading');
-  React.useEffect(() => { setChoice(adsPreference()); const onStorage = () => { syncAdsPreference(); enforcePixelPreference(); setChoice(adsPreference()); }; window.addEventListener('storage',onStorage); return () => window.removeEventListener('storage',onStorage); }, []);
-  if (choice !== 'unknown' || /^\/(admin|checkout|success|stripe-return|afterpay|birthday|privacy|unsubscribe)(\/|$)/.test(router.pathname)) return null;
-  const choose = off => { if (setBrowserAdsOptOut(off)) { setChoice(adsPreference()); if (!off) { captureAttribution(); fbTrack('PageView'); } } };
-  return <aside aria-label="Advertising privacy choices" style={{ padding: '10px 18px', textAlign: 'center', background: '#f8f7f0', borderBottom: '1px solid #ddd', fontSize: 13 }}>
-    Optional Meta advertising measurement. <a href="/privacy">Privacy details</a>{' '}
-    <button onClick={() => choose(false)} type="button">Allow</button>{' '}
-    <button onClick={() => choose(true)} type="button">Decline</button>
-  </aside>;
-}
-
 export default function App({ Component, pageProps }) {
   const router = useRouter();
 
@@ -217,9 +196,7 @@ export default function App({ Component, pageProps }) {
         )}
       </Head>
       <Tracking />
-      <AdsChoice />
-      <div key={router.asPath} className={`page-fade ${router.pathname.startsWith('/admin') || ['/checkout','/success','/stripe-return','/birthday'].includes(router.pathname) ? '' : 'storefront-ivory'}`}
-        data-clarity-mask={canRecordClarityUrl(router.asPath, 'https://www.smellsiconic.com') ? undefined : 'true'}>
+      <div key={router.asPath} className={`page-fade ${router.pathname.startsWith('/admin') || ['/checkout','/success','/stripe-return','/birthday'].includes(router.pathname) ? '' : 'storefront-ivory'}`}>
         <Component {...pageProps} />
       </div>
       <style jsx global>{`

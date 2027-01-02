@@ -1,6 +1,7 @@
 import React from 'react';
 import { useRouter } from 'next/router';
 import { consumePixelPaymentEmail, clearPixelPaymentEmail } from '../lib/fbPixel';
+import { syncAdsPreference } from '../lib/adsPreference';
 import { trackVerifiedPurchase } from '../lib/browserPurchase';
 import { clearCheckoutProgress } from '../lib/checkoutProgress';
 import { clearFirstOrderPaymentContext } from '../lib/firstOrderMist';
@@ -16,6 +17,7 @@ export default function StripeReturn() {
           // The status request has verified the paid session. Clean the address
           // before any Pixel initialization/event, without redirecting again.
           window.history.replaceState(window.history.state, '', '/stripe-return');
+          await syncAdsPreference();
           consumePixelPaymentEmail(router.query.session_id);
           trackVerifiedPurchase(data.purchase);
           try { sessionStorage.setItem('si-purchase', JSON.stringify(data.purchase)); } catch { /* Storage must not block a paid order. */ }

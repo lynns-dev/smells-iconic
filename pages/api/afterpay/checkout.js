@@ -43,7 +43,7 @@ export default async function handler(req, res) {
     const pending = {
       amount: Number(amount), items, email, shipping: shipping || null,
       eventId: eventId || null, url: url || null, attribution: attribution || null,
-      sessionId: sessionId || null, browser: getBrowserContext(req),
+      sessionId: sessionId || null, browser: await getBrowserContext(req),
       cashAppPay: Boolean(cashAppPay),
       createdAt: new Date().toISOString(),
     };
