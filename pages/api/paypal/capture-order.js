@@ -19,6 +19,7 @@ function addressFromCapture(data) {
     city: addr.admin_area_2 || '',
     state: addr.admin_area_1 || '',
     zip: addr.postal_code || '',
+    country: addr.country_code || '',
     phone: '',
   };
 }

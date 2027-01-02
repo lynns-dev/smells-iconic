@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import vm from 'node:vm';
+const kv=new Map(),context=vm.createContext({Date,console,process:{env:{KV_REST_API_URL:'https://kv.example.invalid',KV_REST_API_TOKEN:'mock'}},fetch:async(url,opts)=>{assert.equal(url,'https://kv.example.invalid');const [op,hash,key,val]=JSON.parse(opts.body);if(op==='HGET')return {ok:true,json:async()=>({result:kv.get(key)||null})};if(op==='HSET'){kv.set(key,val);return{ok:true,json:async()=>({result:1})}}throw Error('unexpected request');}});
+const read=p=>fs.readFile(p,'utf8'),source=async p=>new vm.SourceTextModule(await read(p),{context}),mock=vals=>new vm.SyntheticModule(Object.keys(vals),function(){for(const[k,v]of Object.entries(vals))this.setExport(k,v)},{context});
+const store=await source('lib/subscribersStore.js');await store.link(()=>{throw Error('unexpected import')});await store.evaluate();
+const api=await source('pages/api/subscribe.js');await api.link(spec=>spec.endsWith('/subscribersStore')?store:spec.endsWith('/analyticsStore')?mock({updateJourney:async()=>{}}):spec.endsWith('/ipFilter')?mock({isExcludedTraffic:()=>false}):mock({addSmsSubscriber:async()=>{},SMS_CONSENT_TEXT:''}));await api.evaluate();
+async function capture(body){let status,json;const res={status(n){status=n;return this},json(v){json=v;return this},setHeader(){},end(){}};await api.namespace.default({method:'POST',body,headers:{}},res);assert.equal(status,200);return json;}
+const email=' Buyer@example.invalid ';
+assert.equal((await capture({source:'checkout',email:'Buyer@',consent:true})).ok,false);
+assert.equal(kv.size,0);
+await capture({source:'checkout',email,consent:true,checkoutRecoveryPermission:false});
+let record=await store.namespace.getSubscriber('buyer@example.invalid');assert.equal(record.email,'buyer@example.invalid');assert.equal(record.consent,false);assert.ok(record.lastCheckoutAt);
+await capture({source:'checkout',email,consent:true,checkoutRecoveryPermission:true});
+record=await store.namespace.getSubscriber('buyer@example.invalid');assert.equal(record.consent,true);assert.equal(record.checkoutRecoveryPermission,true);
+await store.namespace.setSubscriberConsent(record.key,false);
+await capture({source:'checkout',email,consent:true,checkoutRecoveryPermission:true});
+record=await store.namespace.getSubscriber('buyer@example.invalid');assert.equal(record.consent,false);assert.equal(record.checkoutRecoveryPermission,false);
+const legacy=await source('pages/api/email/checkout-capture.js');await legacy.link(()=>store);await legacy.evaluate();
+const legacyRes={status(){return this},json(){return this},setHeader(){},end(){}};
+await legacy.namespace.default({method:'POST',body:{email,consent:true,checkoutRecoveryPermission:true}},legacyRes);
+assert.equal((await store.namespace.getSubscriber('buyer@example.invalid')).consent,false);
+await legacy.namespace.default({method:'POST',body:{email:'legacy@example.invalid',consent:true}},legacyRes);
+assert.equal((await store.namespace.getSubscriber('legacy@example.invalid')).consent,false);
+assert.match(await read('pages/checkout.jsx'),/savedProgress\?\.newsletter === true && savedProgress\?\.explicitEmailOptIn === true/);
+assert.match(await read('lib/abandonedCheckout.js'),/suppressed\.has\(s\.email\)/);
+console.log('PASS: checkout capture, explicit permission, legacy endpoint and unsubscribe suppression. All requests mocked.');

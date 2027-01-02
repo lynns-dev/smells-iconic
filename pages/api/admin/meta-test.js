@@ -17,7 +17,7 @@ export default async function handler(req, res) {
     const result = await sendCapiEvent({
       eventName, eventId, explicitTestCode: code,
       eventSourceUrl: 'https://www.smellsiconic.com/product/babygirl',
-      userData: getRequestUserData(req, {}),
+      userData: await getRequestUserData(req, {}),
       customData: { currency: 'USD', value: 28, content_ids: ['babygirl'], content_type: 'product', contents: [{ id: 'babygirl', quantity: 1, item_price: 28 }] }
     });
     results.push({ eventName, eventId, ...result });

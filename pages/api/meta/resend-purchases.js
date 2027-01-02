@@ -36,7 +36,7 @@ export default async function handler(req, res) {
 
   const cutoff = Date.now() - RESEND_WINDOW_MS;
   const pending = orders.filter((o) =>
-    o.meta && !o.meta.sent
+    o.meta?.browser?.adsConsentId && !o.meta.sent
     && (!newDataset || o.meta.datasetId === '1947838263296973')
     && (o.meta.attempts || 0) < MAX_ATTEMPTS
     && o.status === 'paid'

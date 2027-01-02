@@ -5,6 +5,7 @@ import { validateCheckout } from '../../../lib/validateCheckout';
 // a Cash App Pay checkout instead and returns its token, which
 // components/CashAppPayButton.jsx hands to Afterpay's own button. Trusts the client-supplied amount
 // the same way /api/qb-checkout and /api/amazon-pay/session do.
+import { getBrowserContext } from '../../../lib/metaCapi';
 import { afterpayConfig, createCheckout, getOrderLimits, newRef, savePending } from '../../../lib/afterpay';
 
 function siteBaseUrl(req) {
@@ -42,7 +43,7 @@ export default async function handler(req, res) {
     const pending = {
       amount: Number(amount), items, email, shipping: shipping || null,
       eventId: eventId || null, url: url || null, attribution: attribution || null,
-      sessionId: sessionId || null,
+      sessionId: sessionId || null, browser: await getBrowserContext(req),
       cashAppPay: Boolean(cashAppPay),
       createdAt: new Date().toISOString(),
     };

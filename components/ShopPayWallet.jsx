@@ -1,3 +1,4 @@
+import { adsConsentId } from '../lib/adsPreference';
 import React from 'react';
 import { useRouter } from 'next/router';
 import { useCart } from '../lib/useCart';
@@ -20,7 +21,7 @@ function sdk() {
 }
 
 async function api(body) {
-  const res = await fetch('/api/shop-pay/wallet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const res = await fetch('/api/shop-pay/wallet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, adsConsentId: adsConsentId() }) });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Shop Pay is temporarily unavailable.');
   return data;

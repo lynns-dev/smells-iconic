@@ -79,11 +79,13 @@ export default async function handler(req, res) {
           city: intent.shipping.address.city || '',
           state: intent.shipping.address.state || '',
           zip: intent.shipping.address.postal_code || '',
+          country: intent.shipping.address.country || '',
           phone: intent.shipping.phone || '',
         } : null,
         processor: 'stripe',
         sessionId: intent.metadata?.sessionId || undefined,
         browser: {
+          adsConsentId: intent.metadata?.adsConsentId || null,
           clientIp: intent.metadata?.clientIp || null,
           userAgent: intent.metadata?.userAgent || null,
           fbp: intent.metadata?.fbp || null,

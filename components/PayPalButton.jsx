@@ -1,3 +1,4 @@
+import { adsConsentId } from '../lib/adsPreference';
 import React from 'react';
 import { generateEventId } from '../lib/fbPixel';
 import { loadPaypalSdk } from '../lib/paypalSdk';
@@ -74,7 +75,7 @@ export default function PayPalButton({ amount, items, url, disabled, onSuccess, 
                 url: stateRef.current.url,
                 paymentMethod: FUNDING_LABELS[fundingSource] || 'PayPal',
                 attribution: getStoredAttribution(),
-                sessionId: getSessionId(),
+                sessionId: getSessionId(), adsConsentId: adsConsentId(),
               }),
             });
             const result = await res.json();
